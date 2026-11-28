@@ -1,43 +1,38 @@
-import { Application, Container, Graphics, Sprite, type FederatedPointerEvent } from 'pixi.js';
-import type { ProductId, RenderAgent, TileKind } from '../sim';
+import { Application, Container, Sprite, type FederatedPointerEvent, type Graphics } from 'pixi.js';
+import type { RenderAgent } from '../sim';
 import { decodeRenderFrame, type WorldView } from '../worker/protocol';
-import { createAgentTextures, TILE_SIZE, type AgentTextures } from './textures';
+import { clampAxis, depthOf, ISO_TILE, project, tileCentre } from './iso';
+import { createObjects, drawGround } from './scenery';
+import { createAgentTextures, type AgentTextures, type BodyView } from './textures';
 
-// The world on a canvas (PLAN section 7): static tilemap cached as one texture, agents as
-// pooled sprites, positions interpolated between the two latest RENDER_FRAMEs.
+// The world on a canvas in isometric view (PLAN section 7): a cached ground layer, and one
+// depth-sorted layer where walls, shelves and people overlap correctly. Agent sprites are
+// pooled; positions are interpolated between the two latest RENDER_FRAMEs.
 
-const BACKGROUND = 0xfbf6ee;
-const TILE_COLORS: Record<TileKind, number | null> = {
-  VOID: null,
-  FLOOR: 0xf1e6d2,
-  WALL: 0x8b6f4e,
-  DOOR: 0x9fd3cc,
-  SHELF: 0x6f5a40,
-  COUNTER: 0x5b4a36,
-  CASHIER: 0xe9dcc4,
-  QUEUE: 0xe8d7b9,
-};
-const SHELF_COLORS: Record<ProductId, number> = {
-  'cat-dry-food-1kg': 0xd9822b,
-  'cat-litter-10l': 0x7aa6c2,
-  'pet-snack': 0xc65d7b,
-  'dog-dry-food-1kg': 0xa0703d,
-  'pet-toy': 0x6aa84f,
-};
+const BACKGROUND = 0xeef3e6;
 const MAX_RESOLUTION = 2;
-const ZOOM_LIMITS = { min: 0.5, max: 3 };
-const HOVER_RADIUS = TILE_SIZE * 0.45;
+const ZOOM_LIMITS = { min: 0.4, max: 3 };
+/** Pointer travel (px) before a press counts as dragging the camera rather than a click. */
+const DRAG_THRESHOLD = 4;
+/** Extra room around the map so tall back walls can always be panned into view. */
+const PAN_SLACK = ISO_TILE.height * 2;
+const HOVER_RADIUS = 16;
+/** Hover targets the body, which stands above the feet the sprite is anchored on. */
+const BODY_CENTRE_OFFSET = 20;
+const EMOTE_HEIGHT = 48;
 const WALKING_STATES: ReadonlySet<RenderAgent['state']> = new Set([
   'ENTERING',
   'LEAVING',
   'LEAVING_EMPTY_HANDED',
   'LEAVING_ANGRY',
 ]);
-const FACING_ROTATION: Record<RenderAgent['facing'], number> = {
-  down: 0,
-  left: Math.PI / 2,
-  up: Math.PI,
-  right: -Math.PI / 2,
+
+// Moving +x on the grid goes down-right on screen (towards the viewer), +y goes down-left.
+const FACING_VIEW: Record<RenderAgent['facing'], { view: BodyView; mirrored: boolean }> = {
+  right: { view: 'front', mirrored: false },
+  down: { view: 'front', mirrored: true },
+  left: { view: 'back', mirrored: true },
+  up: { view: 'back', mirrored: false },
 };
 
 interface Frame {
@@ -52,47 +47,53 @@ interface AgentSprite {
 
 export type HoverListener = (agentId: number | null, clientX: number, clientY: number) => void;
 
+/** Screen pixels covered by UI floating over the canvas (HUD, panels). */
+export interface Insets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
 export interface WorldRenderer {
   setWorld(world: WorldView): void;
+  /** Frames the shop inside the part of the canvas the UI does not cover. */
+  setInsets(insets: Insets): void;
   pushFrame(buffer: ArrayBuffer): void;
   onHover(listener: HoverListener): void;
   destroy(): void;
 }
 
-function drawTilemap(world: WorldView): Graphics {
-  const tilemap = new Graphics();
-  world.tiles.forEach((kind, index) => {
-    const color = TILE_COLORS[kind];
-    if (color === null) return;
-    const x = (index % world.width) * TILE_SIZE;
-    const y = Math.floor(index / world.width) * TILE_SIZE;
-    tilemap.rect(x, y, TILE_SIZE, TILE_SIZE).fill(color);
-  });
-  for (const shelf of world.shelves) {
-    const x = (shelf.tile % world.width) * TILE_SIZE;
-    const y = Math.floor(shelf.tile / world.width) * TILE_SIZE;
-    tilemap
-      .roundRect(x + 4, y + 4, TILE_SIZE - 8, TILE_SIZE - 8, 4)
-      .fill(SHELF_COLORS[shelf.productId]);
-  }
-  return tilemap;
+interface Bounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }
 
-/** Bounding box (in pixels) of every tile that is not void: the part worth looking at. */
-function contentBounds(world: WorldView) {
-  const used = world.tiles.flatMap((kind, index) => (kind === 'VOID' ? [] : [index]));
-  const xs = used.map((index) => index % world.width);
-  const ys = used.map((index) => Math.floor(index / world.width));
+/** Screen-space bounds of the given tiles' diamonds. */
+function boundsOf(world: WorldView, tiles: readonly number[]): Bounds {
+  const corners = tiles.flatMap((tile) => {
+    const x = tile % world.width;
+    const y = Math.floor(tile / world.width);
+    return [project(x, y), project(x + 1, y), project(x + 1, y + 1), project(x, y + 1)];
+  });
+  const xs = corners.map((point) => point.x);
+  const ys = corners.map((point) => point.y);
   return {
-    x: Math.min(...xs) * TILE_SIZE,
-    y: Math.min(...ys) * TILE_SIZE,
-    width: (Math.max(...xs) - Math.min(...xs) + 1) * TILE_SIZE,
-    height: (Math.max(...ys) - Math.min(...ys) + 1) * TILE_SIZE,
+    x: Math.min(...xs),
+    y: Math.min(...ys),
+    width: Math.max(...xs) - Math.min(...xs),
+    height: Math.max(...ys) - Math.min(...ys),
   };
 }
 
+const allTiles = (world: WorldView) => world.tiles.map((_, tile) => tile);
+const builtTiles = (world: WorldView) =>
+  world.tiles.flatMap((kind, tile) => (kind === 'VOID' ? [] : [tile]));
+
 /** Small fixed offset per agent so people on the same tile do not hide each other. */
-const spreadOffset = (id: number) => (((id * 2654435761) >>> 0) % 9) - 4;
+const spreadOffset = (id: number) => ((((id * 2654435761) >>> 0) % 9) - 4) / 40;
 
 const lerp = (from: number, to: number, alpha: number) => from + (to - from) * alpha;
 
@@ -108,67 +109,90 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
   host.appendChild(app.canvas);
 
   const camera = new Container();
-  const tilemapLayer = new Container();
-  const agentLayer = new Container();
-  camera.addChild(tilemapLayer, agentLayer);
+  const groundLayer = new Container();
+  const sortedLayer = new Container({ sortableChildren: true });
+  camera.addChild(groundLayer, sortedLayer);
   app.stage.addChild(camera);
   app.stage.eventMode = 'static';
   app.stage.hitArea = app.screen;
 
-  const textures: AgentTextures = createAgentTextures(app.renderer);
+  // Sharp up to the closest zoom on the densest screen we render for.
+  const textures: AgentTextures = createAgentTextures(
+    app.renderer,
+    MAX_RESOLUTION * ZOOM_LIMITS.max,
+  );
   // PLAN section 7: one sprite pair per agent in the shop; pairs of agents who left are
   // hidden and reused, so the scene never grows with the number of customers ever seen.
   const sprites = new Map<number, AgentSprite>();
   const freeSprites: AgentSprite[] = [];
+  let objects: Graphics[] = [];
   let world: WorldView | null = null;
   let previous: Frame | null = null;
   let latest: Frame | null = null;
   let hoverListener: HoverListener = () => {};
   let hoveredId: number | null = null;
-  let dragFrom: { x: number; y: number } | null = null;
+  let dragFrom: { x: number; y: number; pressX: number; pressY: number } | null = null;
+  let insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
+  /** Once the player pans or zooms, UI changes no longer move the camera. */
+  let cameraMoved = false;
 
+  /** Keeps the map reachable inside the part of the screen the UI leaves free. */
   function clampCamera(): void {
     if (!world) return;
-    const bounds = contentBounds(world);
+    const bounds = boundsOf(world, allTiles(world));
     const scale = camera.scale.x;
-    const margin = TILE_SIZE * 2 * scale;
-    const minX = app.screen.width - (bounds.x + bounds.width) * scale - margin;
-    const maxX = -bounds.x * scale + margin;
-    const minY = app.screen.height - (bounds.y + bounds.height) * scale - margin;
-    const maxY = -bounds.y * scale + margin;
-    camera.x = minX > maxX ? (minX + maxX) / 2 : Math.min(maxX, Math.max(minX, camera.x));
-    camera.y = minY > maxY ? (minY + maxY) / 2 : Math.min(maxY, Math.max(minY, camera.y));
+    const visibleX = { start: insets.left, size: app.screen.width - insets.left - insets.right };
+    const visibleY = { start: insets.top, size: app.screen.height - insets.top - insets.bottom };
+    camera.x = clampAxis(
+      camera.x,
+      { start: bounds.x * scale, size: bounds.width * scale },
+      visibleX,
+      PAN_SLACK * scale,
+    );
+    camera.y = clampAxis(
+      camera.y,
+      { start: bounds.y * scale, size: bounds.height * scale },
+      visibleY,
+      PAN_SLACK * scale,
+    );
   }
 
   function fitCamera(): void {
     if (!world) return;
-    const bounds = contentBounds(world);
+    const bounds = boundsOf(world, builtTiles(world));
+    const visibleWidth = Math.max(1, app.screen.width - insets.left - insets.right);
+    const visibleHeight = Math.max(1, app.screen.height - insets.top - insets.bottom);
     const scale = Math.min(
       ZOOM_LIMITS.max,
-      (app.screen.width * 0.9) / bounds.width,
-      (app.screen.height * 0.9) / bounds.height,
+      (visibleWidth * 0.9) / bounds.width,
+      (visibleHeight * 0.85) / (bounds.height + ISO_TILE.height * 2),
     );
     camera.scale.set(scale);
-    camera.x = (app.screen.width - bounds.width * scale) / 2 - bounds.x * scale;
-    camera.y = (app.screen.height - bounds.height * scale) / 2 - bounds.y * scale;
+    camera.x = insets.left + (visibleWidth - bounds.width * scale) / 2 - bounds.x * scale;
+    camera.y = insets.top + (visibleHeight - bounds.height * scale) / 2 - bounds.y * scale;
+    clampCamera();
+  }
+
+  function refitOrClamp(): void {
+    if (cameraMoved) clampCamera();
+    else fitCamera();
   }
 
   function createSprite(): AgentSprite {
     const body = new Sprite();
-    body.anchor.set(0.5);
+    body.anchor.set(0.5, 1);
     const emote = new Sprite(textures.emote.happy);
     emote.anchor.set(0.5, 1);
-    agentLayer.addChild(body, emote);
+    sortedLayer.addChild(body, emote);
     return { body, emote };
   }
 
-  function spriteFor(agent: RenderAgent): AgentSprite {
-    const existing = sprites.get(agent.id);
+  function spriteFor(agentId: number): AgentSprite {
+    const existing = sprites.get(agentId);
     if (existing) return existing;
     const sprite = freeSprites.pop() ?? createSprite();
-    sprite.body.texture = textures.body[agent.kind];
     sprite.body.visible = true;
-    sprites.set(agent.id, sprite);
+    sprites.set(agentId, sprite);
     return sprite;
   }
 
@@ -182,13 +206,11 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
     }
   }
 
-  function positionOf(agent: RenderAgent, alpha: number): { x: number; y: number } {
-    const from = previous?.agents.get(agent.id) ?? agent;
-    const offset = agent.kind === 'owner' ? 0 : spreadOffset(agent.id);
-    return {
-      x: (lerp(from.x, agent.x, alpha) + 0.5) * TILE_SIZE + offset,
-      y: (lerp(from.y, agent.y, alpha) + 0.5) * TILE_SIZE + offset,
-    };
+  function bodyTexture(agent: RenderAgent) {
+    const { view } = FACING_VIEW[agent.facing];
+    if (agent.kind === 'owner') return textures.owner[view];
+    const outfit = textures.customers[agent.id % textures.customers.length];
+    return (outfit ?? textures.owner)[view];
   }
 
   function draw(): void {
@@ -199,41 +221,79 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
 
     releaseSprites(latest.agents);
     for (const agent of latest.agents.values()) {
-      const { body, emote } = spriteFor(agent);
+      const { body, emote } = spriteFor(agent.id);
+      const from = previous?.agents.get(agent.id) ?? agent;
+      const spread = agent.kind === 'owner' ? 0 : spreadOffset(agent.id);
+      const gridX = lerp(from.x, agent.x, alpha) + spread;
+      const gridY = lerp(from.y, agent.y, alpha) - spread;
+      const { x, y } = tileCentre(gridX, gridY);
+      const walking = WALKING_STATES.has(agent.state);
+      const bob = walking ? Math.abs(Math.sin(time * 12 + agent.id)) * 2 : 0;
+      const breathe = agent.state === 'WORKING' ? 1 + Math.sin(time * 10) * 0.03 : 1;
+      const { mirrored } = FACING_VIEW[agent.facing];
+
+      body.texture = bodyTexture(agent);
+      body.position.set(x, y - bob);
+      body.scale.set(mirrored ? -1 : 1, breathe);
+      // People are sorted with walls and shelves by their position on the grid.
+      body.zIndex = depthOf(gridX + 0.5, gridY + 0.5) + 0.01;
       emote.visible = agent.emote !== 'none';
-      const { x, y } = positionOf(agent, alpha);
-      const bob = WALKING_STATES.has(agent.state) ? Math.sin(time * 14 + agent.id) * 1.5 : 0;
-      body.position.set(x, y + bob);
-      body.rotation = FACING_ROTATION[agent.facing];
-      body.scale.set(agent.state === 'WORKING' ? 1 + Math.sin(time * 10) * 0.05 : 1);
       if (agent.emote !== 'none') {
         emote.texture = textures.emote[agent.emote];
-        emote.position.set(x, y - TILE_SIZE * 0.35);
+        emote.position.set(x, y - EMOTE_HEIGHT);
+        emote.zIndex = body.zIndex + 0.001;
       }
     }
   }
 
+  /** Whether a wall, shelf or counter drawn in front of `depth` covers this point. */
+  function hiddenByObject(point: { x: number; y: number }, depth: number): boolean {
+    return objects.some(
+      (object) => object.zIndex > depth && object.containsPoint(object.toLocal(point, camera)),
+    );
+  }
+
+  /** The front-most person under the cursor who is not hidden behind furniture. */
   function agentAt(screenX: number, screenY: number): number | null {
     if (!latest) return null;
     const local = camera.toLocal({ x: screenX, y: screenY });
-    let closest: { id: number; distance: number } | null = null;
+    let front: { id: number; depth: number } | null = null;
     for (const [id, sprite] of sprites) {
-      const distance = Math.hypot(sprite.body.x - local.x, sprite.body.y - local.y);
-      if (distance <= HOVER_RADIUS && (!closest || distance < closest.distance)) {
-        closest = { id, distance };
-      }
+      const distance = Math.hypot(
+        sprite.body.x - local.x,
+        sprite.body.y - BODY_CENTRE_OFFSET - local.y,
+      );
+      const depth = sprite.body.zIndex;
+      if (distance > HOVER_RADIUS || (front && depth <= front.depth)) continue;
+      if (hiddenByObject(local, depth)) continue;
+      front = { id, depth };
     }
-    return closest?.id ?? null;
+    return front?.id ?? null;
   }
 
+  const clearHover = () => {
+    if (hoveredId === null) return;
+    hoveredId = null;
+    hoverListener(null, 0, 0);
+  };
+
   app.stage.on('pointerdown', (event: FederatedPointerEvent) => {
-    dragFrom = { x: event.global.x - camera.x, y: event.global.y - camera.y };
+    dragFrom = {
+      x: event.global.x - camera.x,
+      y: event.global.y - camera.y,
+      pressX: event.global.x,
+      pressY: event.global.y,
+    };
   });
   app.stage.on('pointerup', () => (dragFrom = null));
   app.stage.on('pointerupoutside', () => (dragFrom = null));
   app.stage.on('pointermove', (event: FederatedPointerEvent) => {
-    if (dragFrom) {
+    const travelled = dragFrom
+      ? Math.hypot(event.global.x - dragFrom.pressX, event.global.y - dragFrom.pressY)
+      : 0;
+    if (dragFrom && (cameraMoved || travelled > DRAG_THRESHOLD)) {
       camera.position.set(event.global.x - dragFrom.x, event.global.y - dragFrom.y);
+      cameraMoved = true;
       clampCamera();
     }
     const id = agentAt(event.global.x, event.global.y);
@@ -253,26 +313,29 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
     camera.scale.set(scale);
     camera.x = pointer.x - before.x * scale;
     camera.y = pointer.y - before.y * scale;
+    cameraMoved = true;
     clampCamera();
-  };
-  const clearHover = () => {
-    if (hoveredId === null) return;
-    hoveredId = null;
-    hoverListener(null, 0, 0);
   };
   app.canvas.addEventListener('wheel', onWheel, { passive: false });
   app.canvas.addEventListener('pointerleave', clearHover);
-  app.renderer.on('resize', clampCamera);
+  // The canvas resizes a frame after the window does: frame the shop again for the new size.
+  app.renderer.on('resize', refitOrClamp);
   app.ticker.add(draw);
 
   return {
     setWorld(next) {
       world = next;
-      for (const child of tilemapLayer.removeChildren()) child.destroy();
-      tilemapLayer.cacheAsTexture(false);
-      tilemapLayer.addChild(drawTilemap(next));
-      tilemapLayer.cacheAsTexture(true);
+      // Not cached as a texture: as vector geometry the ground stays sharp at every zoom.
+      for (const child of groundLayer.removeChildren()) child.destroy();
+      groundLayer.addChild(drawGround(next));
+      for (const object of objects) object.destroy();
+      objects = createObjects(next);
+      sortedLayer.addChild(...objects);
       fitCamera();
+    },
+    setInsets(next) {
+      insets = next;
+      if (!cameraMoved) fitCamera();
     },
     pushFrame(buffer) {
       const { agents } = decodeRenderFrame(buffer);
@@ -290,7 +353,6 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
     destroy() {
       app.canvas.removeEventListener('wheel', onWheel);
       app.canvas.removeEventListener('pointerleave', clearHover);
-      tilemapLayer.cacheAsTexture(false);
       app.destroy({ removeView: true }, { children: true, texture: true, textureSource: true });
     },
   };

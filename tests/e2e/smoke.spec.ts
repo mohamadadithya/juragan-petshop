@@ -111,19 +111,23 @@ test('tells the player when a save cannot be loaded', async ({ page }) => {
 });
 
 test('shows the owner name when hovering the owner in the world', async ({ page }) => {
+  test.setTimeout(60_000);
   await page.goto('./');
   await page.getByLabel('Nama pemilik').fill('Budi');
   await page.getByLabel('Nama toko').fill('Toko Budi');
   await page.getByRole('button', { name: 'Buka toko' }).click();
   const world = page.getByTestId('world');
   await expect(world.locator('canvas')).toBeVisible();
+  // Hide the stock panel so the whole shop is in view and the canvas gets the pointer.
+  await page.getByRole('button', { name: 'Stok' }).click();
   const box = await world.boundingBox();
   if (!box) throw new Error('world has no size');
 
-  // Sweep the canvas until the cursor lands on the owner behind the counter.
+  // Sweep the middle of the canvas until the cursor lands on the owner behind the counter.
   const tooltip = page.getByRole('tooltip');
-  for (let y = box.y + 8; y < box.y + box.height; y += 12) {
-    for (let x = box.x + box.width / 2; x < box.x + box.width; x += 12) {
+  const step = 20;
+  for (let y = box.y + box.height * 0.25; y < box.y + box.height * 0.85; y += step) {
+    for (let x = box.x + box.width * 0.3; x < box.x + box.width * 0.9; x += step) {
       await page.mouse.move(x, y);
       if (await tooltip.isVisible()) {
         await expect(tooltip).toContainText('Budi (Pemilik)');

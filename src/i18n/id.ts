@@ -38,11 +38,24 @@ export const id = {
     reputation: 'Reputasi',
     speedLabel: 'Kecepatan',
     closed: 'Tutup',
+    stock: 'Stok',
     save: 'Simpan',
     menu: 'Menu',
   },
 
+  /** System emoji shown next to HUD labels; decorative, so hidden from screen readers. */
+  hudIcons: {
+    shop: '🐾',
+    day: '📅',
+    money: '💰',
+    reputation: '⭐',
+    stock: '📦',
+    save: '💾',
+    menu: '☰',
+  },
+
   speeds: { 0: 'Jeda', 1: '1x', 2: '2x', 4: '4x' } satisfies Record<Speed, string>,
+  speedIcons: { 0: '⏸️', 1: '▶️', 2: '⏩', 4: '⏭️' } satisfies Record<Speed, string>,
 
   products: {
     'cat-dry-food-1kg': 'Pakan kucing kering 1 kg',

@@ -144,3 +144,24 @@ Arahkan kursor ke seseorang untuk melihat nama dan apa yang sedang ia lakukan.
   - **Agen yang kesal di tengah langkah tidak lagi meloncat mundur.**
   - **Tooltip** dibersihkan saat agen keluar atau kursor meninggalkan canvas, dan diperbarui tiap 500 ms.
   - **Renderer yang gagal mulai** (misalnya tanpa WebGL) memunculkan notice; panel stok tetap bisa dipakai.
+
+## Art isometrik dan dunia layar penuh (2026-11-28, antara Fase 3 dan 4)
+
+- **Tampilan isometrik 2:1 yang digambar lewat kode**, menggantikan rencana aset CC0 (PLAN §3, §7, dan Fase 6 diperbarui):
+  - Lantai dan rumput berupa belah ketupat.
+  - Dinding, rak, dan meja kasir berupa balok 3 warna; dinding sisi depan dibuat rendah.
+  - Barang di rak berwarna sesuai produk.
+  - Karakter kecil dengan sprite depan/belakang dan 6 warna baju; pemilik memakai celemek.
+- **Hanya `src/render/` yang berubah.** Sim, worker, dan protokol tetap sama, karena renderer memang hanya menerima nama tile dan `RENDER_FRAME`.
+- **Dunia layar penuh:** HUD, panel stok (bisa disembunyikan; di layar sempit jadi lembar dari bawah), ringkasan hari, dan laporan harian melayang di atas dunia. Kamera membingkai toko di area yang tidak tertutup UI.
+- **Pemeriksaan:** dengan 50 agen dan throttle CPU 4×: 60 fps, scripting 0,9 ms/frame; e2e tetap lulus.
+- **Pelajaran:** screenshot dari Chromium headless-shell sempat menunjukkan blok putih di canvas. Itu artefak WebGL yang dirender di CPU; dengan Chromium penuh tampilannya benar. Pemeriksaan visual kini memakai Chromium penuh.
+- Code review PR #4 (`/code-review high`) menemukan 9 masalah, semuanya valid dan sudah diperbaiki:
+  - Batas kamera kini menghormati area yang tertutup UI. Sebelumnya batas itu membatalkan pembingkaian, sehingga dinding belakang tertutup HUD.
+  - Kamera dibingkai ulang setelah canvas berubah ukuran.
+  - Klik biasa tidak lagi dihitung sebagai menggeser kamera.
+  - Grafis tetap tajam saat di-zoom: lantai digambar sebagai vektor, dan texture karakter dibuat untuk zoom 3× di layar 2×.
+  - Tooltip melewati orang yang tertutup rak atau meja kasir.
+  - Ringkasan hari tetap tampil di layar sempit.
+  - Logika isometrik murni dipindah ke `render/iso.ts` dan diberi test; warna outline kini satu sumber; nama singkatan diganti nama lengkap.
+- HUD diberi ikon emoji bawaan sistem (📅 💰 ⭐ ⏸️ ▶️ ⏩ ⏭️ 📦 💾 ☰), dengan label teks tetap ada.
