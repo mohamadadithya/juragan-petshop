@@ -77,3 +77,14 @@ describe('applyCommands', () => {
     ]);
   });
 });
+
+describe('phase', () => {
+  it('is preparing before day 1, open during a day and night between days', () => {
+    const state = newGame();
+    expect(createUiSnapshot(state).phase).toBe('preparing');
+    step(state, []);
+    expect(createUiSnapshot(state).phase).toBe('open');
+    while (state.tick < TICKS_PER_DAY) step(state, []);
+    expect(createUiSnapshot(state).phase).toBe('night');
+  });
+});

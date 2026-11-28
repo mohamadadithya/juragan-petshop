@@ -13,7 +13,12 @@ import { parseLayout } from './world/layout';
 export { tileKinds, type TileKind } from './world/layout';
 
 export { hashState } from './core/hash';
-export { createUiSnapshot, type ProductSnapshot, type UiSnapshot } from './snapshot';
+export {
+  createUiSnapshot,
+  type ProductSnapshot,
+  type ShopPhase,
+  type UiSnapshot,
+} from './snapshot';
 export type { Command, RejectionReason } from './commands';
 export type { ProductId } from './content/products';
 export type { CustomerMode, DayReport, GameState, Layout, SimEvent } from './core/types';

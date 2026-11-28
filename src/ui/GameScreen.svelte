@@ -1,9 +1,9 @@
 <script lang="ts">
   import { game } from '../bridge/game.svelte';
   import BankruptDialog from './BankruptDialog.svelte';
+  import ClosedShopCard from './ClosedShopCard.svelte';
   import DayReportCard from './DayReportCard.svelte';
   import Hud from './Hud.svelte';
-  import PrepareCard from './PrepareCard.svelte';
   import SaveDialog from './SaveDialog.svelte';
   import StockPanel from './StockPanel.svelte';
   import TodayCard from './TodayCard.svelte';
@@ -82,9 +82,9 @@
       <div class="report-layer">
         <DayReportCard report={game.report} />
       </div>
-    {:else if game.preparing}
+    {:else if game.closed}
       <div class="report-layer">
-        <PrepareCard />
+        <ClosedShopCard {snapshot} />
       </div>
     {/if}
   </div>

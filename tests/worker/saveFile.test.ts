@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hashState, step } from '@/sim';
+import { applyCommands, createGame, hashState, step } from '@/sim';
 import { STARTING_MAP } from '@/sim/content/maps';
 import { TICKS_PER_DAY } from '@/sim/core/time';
 import { parseLayout } from '@/sim/world/layout';
@@ -59,5 +59,14 @@ describe('save files', () => {
     expect(file.state.money).toBe(state.money);
     for (let tick = 0; tick < TICKS_PER_DAY; tick++) step(file.state, []);
     expect(file.state.tick).toBe(state.tick + TICKS_PER_DAY);
+  });
+
+  it('lets orders placed while preparing (saved at tick 0 by version 2) arrive on day 1', () => {
+    const state = createGame({ seed: 4, ownerName: 'Sari', shopName: 'Toko Sari' });
+    applyCommands(state, [{ type: 'BUY_STOCK', productId: 'pet-toy', packs: 1 }]);
+    const v2 = JSON.parse(encodeSave(state, 0).file);
+    v2.schemaVersion = 2;
+    v2.state.pendingOrders[0].arrivalDay = 2;
+    expect(decodeSave(JSON.stringify(v2)).state.pendingOrders[0]?.arrivalDay).toBe(1);
   });
 });

@@ -25,6 +25,21 @@ const MIGRATIONS: Record<number, (save: VersionedSave) => VersionedSave> = {
       nextCustomerId: 1,
     },
   }),
+  // The preparation step: orders placed before day 1 opens arrive on day 1, not day 2.
+  2: (save) => ({
+    ...save,
+    schemaVersion: 3,
+    state: {
+      ...save.state,
+      pendingOrders:
+        save.tick === 0 && Array.isArray(save.state.pendingOrders)
+          ? save.state.pendingOrders.map((order: Record<string, unknown>) => ({
+              ...order,
+              arrivalDay: 1,
+            }))
+          : save.state.pendingOrders,
+    },
+  }),
 };
 
 function isVersionedSave(value: unknown): value is VersionedSave {

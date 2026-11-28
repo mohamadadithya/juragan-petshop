@@ -88,10 +88,12 @@ export const id = {
     hint: 'Pesanan tiba pagi berikutnya. Pesan sebelum rak kosong.',
   },
 
-  prepare: {
-    title: 'Persiapan hari pertama',
-    body: 'Toko belum buka. Pesan stok dan atur harga dulu: pesanan yang dibuat sekarang sudah ada di rak saat toko buka.',
-    open: 'Buka toko hari 1',
+  closedShop: {
+    preparingTitle: 'Persiapan hari pertama',
+    preparingBody:
+      'Toko belum buka. Pesan stok dan atur harga dulu: pesanan yang dibuat sekarang sudah ada di rak saat toko buka.',
+    nightTitle: 'Toko tutup',
+    nightBody: 'Pesanan yang dibuat sekarang sudah ada di rak saat toko buka.',
   },
 
   report: {

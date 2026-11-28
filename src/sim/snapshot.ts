@@ -2,7 +2,7 @@ import { maxPriceOf } from './commands';
 import { config } from './config';
 import { products, type ProductId } from './content/products';
 import { itemAt } from './core/array';
-import { dayOf, dayOfWeek, hourOf, TICKS_PER_HOUR } from './core/time';
+import { dayOf, dayOfWeek, hourOf, isClosed, TICKS_PER_HOUR } from './core/time';
 import type { GameState } from './core/types';
 import { maxOrderPacks, packCost, pendingQuantity } from './systems/inventory';
 
@@ -21,8 +21,17 @@ export interface ProductSnapshot {
   maxOrderPacks: number;
 }
 
+/** preparing: before day 1 opens; open: during a day; night: closed between two days. */
+export type ShopPhase = 'preparing' | 'open' | 'night';
+
+function phaseOf(tick: number): ShopPhase {
+  if (!isClosed(tick)) return 'open';
+  return tick === 0 ? 'preparing' : 'night';
+}
+
 export interface UiSnapshot {
   tick: number;
+  phase: ShopPhase;
   day: number;
   /** 0 = Monday ... 6 = Sunday. */
   dayOfWeek: number;
@@ -48,6 +57,7 @@ export function createUiSnapshot(state: GameState): UiSnapshot {
   const { today } = state;
   return {
     tick: state.tick,
+    phase: phaseOf(state.tick),
     day,
     dayOfWeek: dayOfWeek(day),
     hour: hourOf(state.tick),

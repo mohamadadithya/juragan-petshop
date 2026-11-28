@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createGame, step, validateNewGame } from '@/sim';
+import { applyCommands, createGame, step, validateNewGame } from '@/sim';
 import { config } from '@/sim/config';
 import { products } from '@/sim/content/products';
 import { TICKS_PER_DAY } from '@/sim/core/time';
@@ -77,9 +77,11 @@ describe('step', () => {
 
   it('puts an order placed while preparing on the shelf when day 1 opens', () => {
     const state = newGame();
-    step(state, [{ type: 'BUY_STOCK', productId: 'pet-toy', packs: 1 }]);
+    applyCommands(state, [{ type: 'BUY_STOCK', productId: 'pet-toy', packs: 1 }]);
+    // The same order as the first step: commands, then deliveries at opening.
+    deliverOrders(state);
     expect(state.pendingOrders).toEqual([]);
-    expect(state.today.stockedOut).not.toContain('pet-toy');
+    expect(state.inventory[4]?.shelf).toBe(10);
   });
 
   it('delivers an order placed during the day at the start of the next day', () => {
