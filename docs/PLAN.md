@@ -387,14 +387,14 @@ DoD:
 
 ### Fase 3 — Dunia hidup: peta dan pembeli (±3 minggu)
 
-- [ ] `world/`: grid, POI, A\*, path cache dengan `layoutVersion`.
-- [ ] Pembeli sebagai agen dengan state machine (bagian 7); mode agregat tetap dipakai saat tab tersembunyi.
-- [ ] `customerName(seed, id)` untuk tooltip hover dan toast bernama.
-- [ ] Satu kasir default (pemilik) melayani antrean.
-- [ ] `RENDER_FRAME` sebagai `Float32Array` transferable, ≤ 20 Hz.
-- [ ] `render/`: tilemap PixiJS, pool sprite, interpolasi, kamera; bentuk placeholder dulu, lalu aset CC0.
-- [ ] Emote senang, bingung, marah.
-- [ ] `scripts/bench.ts`.
+- [x] `world/`: grid, POI, A\*, path cache dengan `layoutVersion`.
+- [x] Pembeli sebagai agen dengan state machine (bagian 7); mode agregat tetap dipakai saat tab tersembunyi.
+- [x] `customerName(seed, id)` untuk tooltip hover dan toast bernama.
+- [x] Satu kasir default (pemilik) melayani antrean.
+- [x] `RENDER_FRAME` sebagai `Float32Array` transferable, ≤ 20 Hz.
+- [x] `render/`: tilemap PixiJS, pool sprite, interpolasi, kamera; bentuk placeholder dulu, lalu aset CC0 (aset CC0 ditunda ke Fase 6, disetujui saat Fase 3 dimulai).
+- [x] Emote senang, bingung, marah.
+- [x] `scripts/bench.ts`.
 
 DoD:
 

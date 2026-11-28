@@ -86,3 +86,53 @@ _Belum dilakukan. Diisi setelah playtest: 3 hal paling membosankan._
   - **Menu mem-parse save penuh hanya untuk menampilkan daftar slot.** Ringkasan slot kini disimpan di key IndexedDB sendiri.
   - **Worker yang error tidak terlihat oleh pemain.** Kini ada notice, misalnya saat memuat save yang rusak. Ada test e2e-nya.
   - Key i18n yang tidak terpakai dihapus, dan komentar batas backlog di loop diperbaiki.
+
+## Devlog #2 — Fase 3: dunia hidup (2026-11-28)
+
+![Pembeli bingung di rak kosong dan pergi kesal karena antrean](media/phase-3-shop.gif)
+
+Kios kini digambar di canvas, dan pembeli berjalan sebagai agen:
+
+- masuk lewat pintu dan mendatangi rak yang mereka cari
+- bingung ("?") saat raknya kosong
+- antre di depan kasir, lalu membayar ke pemilik
+- pulang membawa belanjaan, atau keluar kesal ("!") kalau antrean terlalu lama
+
+Arahkan kursor ke seseorang untuk melihat nama dan apa yang sedang ia lakukan.
+
+**Arsitektur**
+
+- **Peta dan jalur:** peta 24 × 16 ditulis sebagai teks di `content/maps.ts`. A\* 4 arah dengan cache per layout: tiles baru (edit layout atau save dimuat) berarti cache baru.
+- **Satu aturan untuk dua mode:** mode agen dan mode agregat memakai aturan pembeli yang sama (profil, keputusan beli, checkout, pergi kesal). Kedatangan dihitung per tick di kedua mode.
+- **Tab tersembunyi memakai mode agregat.** Peralihannya lewat command `SET_CUSTOMER_MODE`, jadi tetap deterministik dan bisa diputar ulang.
+- **Worker hanya mengirim data mentah ke renderer:** nama jenis tile (`WORLD_LAYOUT`) dan `RENDER_FRAME` berupa `Float32Array` 24 byte per agen, ≤ 20 Hz, transferable. Renderer PixiJS tidak mengimpor sim.
+- **Renderer:** tilemap di-cache sebagai satu texture, sprite agen di-pool dan dipakai ulang, posisi diinterpolasi antara dua frame terakhir.
+- **Format save versi 2** dengan migrasi dari versi 1. Worker kini memegang format save sepenuhnya, jadi main thread tidak pernah mem-parse save.
+
+**Keputusan selama Fase 3**
+
+- **Grafis placeholder; aset CC0 ditunda ke Fase 6.** Tata letak: dunia di kiri, panel stok di kanan, laporan harian sebagai kartu di atas dunia.
+- **Antrean dilayani berdasarkan siapa yang paling dulu berdiri di slot, bukan siapa yang paling dulu selesai belanja.** Dengan urutan lama, kasir menganggur menunggu orang yang masih berjalan dari rak jauh. Selisih omzet agen vs agregat di seed 3 sempat 10,9%; setelah perbaikan 3,6%.
+- **Model agregat memperhitungkan waktu maju satu slot ke kasir**, agar kapasitas kasirnya sama dengan agen.
+- **Toko tutup:** pembeli yang masih membawa barang langsung membayar, sisanya pulang. Kapasitas kasir tidak dihitung pada saat itu, dan ini ditandai sebagai shortcut di kode.
+
+**Angka**
+
+- **Kriteria waktu tick, fps, dan scripting:**
+  - Waktu tick p95: 0,014 ms (50 agen) dan 0,032 ms (200 agen).
+  - 50 agen: 60 fps normal maupun dengan throttle 4×.
+  - Scripting main thread 0,47 ms/frame normal, 0,14 ms/frame dengan throttle.
+- **Test 10.000 pembeli:** semua keluar dalam ≤ 120 menit game, dan tidak ada agen di tile yang tidak bisa dilewati.
+- **Invarian 4 dan 5** kini ikut dicek di test properti 1.000 run.
+- **Selisih omzet agen vs agregat dalam 30 hari:** ≤ 10% untuk seed 1–5.
+- **Pita `pnpm balance` "pergi kesal 5–15%"** kini ditegakkan (mode agen): 8,1%.
+- **Bundle JS awal 119,8 KB gzip.**
+
+**Pelajaran soal pengukuran**
+
+- Test performa sempat mencatat 40–77 long task dalam 5 menit. Trace menunjukkan isinya `Commit` compositor, bukan JS. Penyebabnya WebGL yang dirender di CPU oleh Chromium headless-shell.
+- Dengan Chromium penuh: 0 long task. `pnpm test:perf` kini memakai Chromium penuh.
+- Investigasi itu juga menemukan dua bug sungguhan:
+  - Pool sprite tidak memakai ulang sprite, sehingga scene terus membesar.
+  - Snapshot paksa saat toko tutup melanggar batas 4 Hz.
+- Dengan throttle CPU 4× masih ada 2 long task saat toko tutup, sama seperti di Fase 2.
