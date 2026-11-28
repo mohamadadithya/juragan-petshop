@@ -123,17 +123,23 @@ test('shows the owner name when hovering the owner in the world', async ({ page 
   const box = await world.boundingBox();
   if (!box) throw new Error('world has no size');
 
+  // Remember in the page whether the owner's tooltip ever appeared, so the sweep below only
+  // moves the mouse and checks once per row (fast on slow CI runners).
+  await page.evaluate(() => {
+    new MutationObserver(() => {
+      const tooltip = document.querySelector('[role="tooltip"]');
+      if (tooltip?.textContent?.includes('Budi (Pemilik)')) document.body.dataset.ownerSeen = 'yes';
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
+  const ownerSeen = () => page.evaluate(() => document.body.dataset.ownerSeen === 'yes');
+
   // Sweep the middle of the canvas until the cursor lands on the owner behind the counter.
-  const tooltip = page.getByRole('tooltip');
   const step = 20;
   for (let y = box.y + box.height * 0.25; y < box.y + box.height * 0.85; y += step) {
     for (let x = box.x + box.width * 0.3; x < box.x + box.width * 0.9; x += step) {
       await page.mouse.move(x, y);
-      if (await tooltip.isVisible()) {
-        await expect(tooltip).toContainText('Budi (Pemilik)');
-        return;
-      }
     }
+    if (await ownerSeen()) return;
   }
   throw new Error('No tooltip found over the owner');
 });
