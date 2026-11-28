@@ -22,6 +22,22 @@ export function project(gridX: number, gridY: number): Point {
   };
 }
 
+/** Grid position of a screen point on the ground: the inverse of `project`. */
+export function unproject(point: Point): Point {
+  const right = point.x / (ISO_TILE.width / 2);
+  const down = point.y / (ISO_TILE.height / 2);
+  return { x: (down + right) / 2, y: (down - right) / 2 };
+}
+
+/** The tile under a screen point on the ground, or -1 outside the world. */
+export function tileAt(world: Pick<WorldView, 'width' | 'height'>, point: Point): number {
+  const grid = unproject(point);
+  const x = Math.floor(grid.x);
+  const y = Math.floor(grid.y);
+  if (x < 0 || y < 0 || x >= world.width || y >= world.height) return -1;
+  return y * world.width + x;
+}
+
 /** Screen position of the centre of tile (x, y); agents stand here. */
 export const tileCentre = (x: number, y: number) => project(x + 0.5, y + 0.5);
 

@@ -45,7 +45,7 @@ for (let tick = 0; tick < WARM_UP_TICKS + ticks; tick++) {
     stock.shelf = Math.max(stock.shelf, 10);
     stock.warehouse = config.warehouseCapacity;
   }
-  while (state.customers.length < agents) spawnCustomer(state, drawProfile(state.rng.customers));
+  while (state.customers.length < agents) spawnCustomer(state, drawProfile(state));
   const startedAt = performance.now();
   step(state, []);
   if (tick >= WARM_UP_TICKS) durations.push(performance.now() - startedAt);

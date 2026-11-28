@@ -3,6 +3,7 @@ import type {
   ProductId,
   RejectionReason,
   RenderAgent,
+  StageId,
   StaffRole,
   StaffState,
 } from '../sim';
@@ -55,6 +56,7 @@ export const id = {
     closed: 'Tutup',
     stock: 'Stok',
     staff: 'Karyawan',
+    business: 'Usaha',
     save: 'Simpan',
     menu: 'Menu',
   },
@@ -67,6 +69,7 @@ export const id = {
     reputation: '⭐',
     stock: '📦',
     staff: '👥',
+    business: '🏪',
     save: '💾',
     menu: '☰',
   },
@@ -80,7 +83,44 @@ export const id = {
     'pet-snack': 'Snack hewan',
     'dog-dry-food-1kg': 'Pakan anjing kering 1 kg',
     'pet-toy': 'Mainan hewan',
+    'wet-cat-food': 'Pakan kucing basah sachet',
+    'pet-shampoo': 'Shampo hewan',
+    'pet-vitamins': 'Vitamin hewan',
+    'collar-leash': 'Kalung & tali',
   } satisfies Record<ProductId, string>,
+
+  stages: { kiosk: 'Kios', shop: 'Toko' } satisfies Record<StageId, string>,
+
+  business: {
+    title: 'Usaha',
+    stage: (stage: string) => `Tahap: ${stage}`,
+    next: (stage: string) => `Berikutnya: ${stage}`,
+    opens: {
+      kiosk: '',
+      shop: 'Area toko lebih luas, 4 produk baru dengan raknya, dan rak bisa diatur ulang.',
+    } satisfies Record<StageId, string>,
+    revenue: 'Omzet kumulatif',
+    reputation: 'Reputasi',
+    renovate: (cost: string) => `Renovasi · ${cost}`,
+    notReady: 'Syarat belum terpenuhi',
+    onlyClosed: 'Renovasi dan atur rak hanya saat toko tutup',
+    notEnoughMoney: 'Uang belum cukup',
+    allOpen: 'Semua tahap sudah terbuka.',
+    layoutTitle: 'Atur rak',
+    editLayout: 'Atur rak',
+    doneEditing: 'Selesai',
+    pickShelf: 'Klik rak yang mau dipindah.',
+    pickTile: (product: string) => `Klik petak lantai kosong untuk rak ${product}.`,
+  },
+
+  milestones: {
+    kiosk: { title: '', body: '' },
+    shop: {
+      title: 'Toko dibuka!',
+      body: 'Ada 4 produk baru dengan raknya. Pesan stoknya, dan atur letak rak dari panel Usaha saat toko tutup.',
+    },
+  } satisfies Record<StageId, { title: string; body: string }>,
+  continue: 'Lanjut',
 
   stock: {
     title: 'Stok & harga',
@@ -175,6 +215,8 @@ export const id = {
     worldFailed: 'Dunia toko tidak bisa ditampilkan di browser ini. Panel stok tetap bisa dipakai.',
     simulationFailed: 'Simulasi berhenti karena kesalahan. Muat simpanan terakhir dari menu.',
     dismiss: 'Tutup',
+    stageAvailable: (stage: string) =>
+      `Renovasi ke ${stage} sudah bisa: buka panel Usaha saat toko tutup`,
   },
 
   rejections: {
@@ -193,6 +235,13 @@ export const id = {
     INVALID_NAME: 'Nama harus 2–24 karakter',
     NAME_TAKEN: 'Nama itu sudah dipakai',
     NO_FREE_REGISTER: 'Semua meja kasir sudah ada kasirnya',
+    PRODUCT_LOCKED: 'Produk ini terbuka di tahap berikutnya',
+    MAX_STAGE: 'Semua tahap sudah terbuka',
+    REQUIREMENTS_NOT_MET: 'Syarat renovasi belum terpenuhi',
+    SHOP_OPEN: 'Hanya bisa saat toko tutup',
+    LAYOUT_LOCKED: 'Rak bisa diatur mulai tahap Toko',
+    INVALID_TILE: 'Rak hanya bisa ditaruh di petak lantai kosong',
+    PATH_BLOCKED: 'Rak di situ menghalangi jalan pembeli atau karyawan',
   } satisfies Record<RejectionReason, string>,
 
   world: {
@@ -205,6 +254,10 @@ export const id = {
       'pet-snack': 'Snack hewan',
       'dog-dry-food-1kg': 'Pakan anjing',
       'pet-toy': 'Mainan',
+      'wet-cat-food': 'Pakan basah',
+      'pet-shampoo': 'Shampo',
+      'pet-vitamins': 'Vitamin',
+      'collar-leash': 'Kalung',
     } satisfies Record<ProductId, string>,
     shelfStock: (units: number, capacity: number) => `${units}/${capacity}`,
     items: (count: number) => `${count} barang di keranjang`,

@@ -267,6 +267,46 @@ Arahkan kursor ke seseorang untuk melihat nama dan apa yang sedang ia lakukan.
   - **Label "Menuju tugas" dan "Istirahat" tertulis dua kali** di `id.ts`. Kini satu sumber.
   - **Autosave yang ditunda bisa tertinggal** bila pemain langsung ke menu atau menutup tab. Kini langsung ditulis saat ke menu atau saat tab disembunyikan.
 
+## Fase 5, bagian 1 — Progresi, Toko, dan edit layout (2026-11-28)
+
+Fase 5 dikirim dalam 7 PR berurutan (disetujui). Ini PR pertama.
+
+**Yang dibangun**
+
+- **Tahap dan renovasi:**
+  - State tahap, omzet kumulatif (dari setiap penjualan), dan tahap yang sudah diumumkan.
+  - Saat syarat tahap berikutnya terpenuhi di akhir hari, muncul notice satu kali. Pemain lalu membayar renovasi lewat ledger (`BUY_UPGRADE`, jenis `RENOVATION`), hanya saat toko tutup.
+  - Setelah renovasi muncul kartu milestone.
+- **Toko:**
+  - Lantai toko diperluas sampai baris 14, dengan 4 produk baru dan raknya (pakan kucing basah, shampo, vitamin, kalung & tali), dan 2 slot antrean tambahan.
+  - Sebelum Toko, produk baru terkunci: tidak bisa dipesan dan tidak dicari pembeli.
+  - Gambar keempat produk digambar lewat kode.
+- **Edit layout:**
+  - `PLACE_FURNITURE` memindah rak ke petak lantai kosong, hanya saat toko tutup dan mulai tahap Toko.
+  - Penempatan ditolak bila rak menutup jalan ke rak lain, antrean, kasir, gudang, atau tempat istirahat (dicek dengan flood fill dari pintu).
+  - Ruang belakang kini "lantai staf", jadi rak pembeli tidak bisa ditaruh di sana. Test properti sempat menemukan rak di ruang belakang yang membuat kunjungan pembeli 121 menit, melanggar invarian 5.
+  - Worker mengirim ulang peta setiap kali layout berubah.
+- **UI:**
+  - Panel "Usaha" berisi tahap, syarat dengan meter, tombol renovasi beserta alasan kalau belum bisa, dan "Atur rak".
+  - Di mode atur rak, pemain klik rak lalu klik petak tujuan. Petak di bawah kursor dan rak yang dipilih disorot.
+  - Papan nama rak dinaikkan agar tidak tertutup dinding depan.
+- **Save versi 5:** tahap 0, omzet kumulatif dihitung tepat dari ledger, produk baru ditambahkan ke inventori, dan peta kios dipasang ulang dengan lantai staf.
+
+**Keputusan selama PR ini (disetujui)**
+
+- **Syarat Toko diturunkan** dari Rp 50 juta / reputasi 50 menjadi Rp 40 juta / 45. Dengan syarat lama, bot Wajar baru memenuhinya di hari 13–16 (reputasi yang menahan) dan membuka Toko di hari 17.
+- **Bot yang mengisi stok kini merekrut 1 kasir termurah setelah Toko dibuka.** Dengan 9 produk, lebih banyak pembeli membawa belanjaan ke kasir, sehingga pergi kesal naik dari ±6% ke ±20% tanpa kasir kedua.
+
+**Angka**
+
+- **`pnpm balance`, semua pita lulus:**
+  - Wajar: kas kembali ke modal di hari 7, tidak ada yang bangkrut, Toko dibuka hari 13 (pita 8–14).
+  - Pasif bangkrut di hari 17, Serakah di hari 25.
+  - Pergi kesal 5,1%.
+  - Saldo hari 60: Murah −Rp 0,4 juta, Wajar Rp 89 juta.
+- **Stress test kunjungan di peta Toko** (3 rak jauh per pembeli, kesabaran dan layanan maksimum): kunjungan terlama 115 menit dari batas 120. Ini perlu dijaga saat peta membesar di PR berikutnya.
+- **Tick p95** dengan 50 pembeli + 10 karyawan naik dari 0,015 ms menjadi 0,027 ms, karena pemilihan kasir terdekat memakai jalur.
+
 ## Teks pemasukan, kartu stok ringkas, dan satu kasir per meja (2026-11-28)
 
 - **Teks "+Rp 25.000" di atas kepala pembeli yang membayar.** Event `SALE` kini membawa id pembeli. Teks naik sambil memudar selama 1,2 detik, mulai di atas emote. Teks yang muncul berdekatan ditumpuk agar tidak saling menimpa. Label teks dipakai ulang, jadi penjualan tidak terus membuat objek baru.

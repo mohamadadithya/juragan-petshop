@@ -2,7 +2,8 @@ import type { ProductId } from './products';
 
 export interface MapDefinition {
   /** One string per row. Legend: x void, # wall, . floor, D door, S shelf, C counter,
-   *  K cashier spot behind a counter, Q queue slot, G warehouse, R break spot. */
+   *  K cashier spot behind a counter, Q queue slot, G warehouse, R break spot,
+   *  , staff floor (the back room: walkable, but no shelves go there). */
   rows: string[];
   /** Product on each S tile, in reading order (left to right, top to bottom). */
   shelfProducts: ProductId[];
@@ -19,10 +20,10 @@ export const STARTING_MAP: MapDefinition = {
     'xxxxxxxxxxxxxxxxxxxxxxxx',
     'x##############xxxxxxxxx',
     'x#S.S.S.S.#GGG#xxxxxxxxx',
-    'x#............#xxxxxxxxx',
-    'x#S....QCK#...#xxxxxxxxx',
-    'x#.....QCK#...#xxxxxxxxx',
-    'x#.....Q..#...#xxxxxxxxx',
+    'x#........,,,,#xxxxxxxxx',
+    'x#S....QCK#,,,#xxxxxxxxx',
+    'x#.....QCK#,,,#xxxxxxxxx',
+    'x#.....Q..#,,,#xxxxxxxxx',
     'x#.....Q..#RRR#xxxxxxxxx',
     'x####D#########xxxxxxxxx',
     'xxxxxxxxxxxxxxxxxxxxxxxx',
@@ -31,4 +32,38 @@ export const STARTING_MAP: MapDefinition = {
     'xxxxxxxxxxxxxxxxxxxxxxxx',
   ],
   shelfProducts: ['cat-dry-food-1kg', 'cat-litter-10l', 'pet-snack', 'dog-dry-food-1kg', 'pet-toy'],
+};
+
+// The shop stage (PLAN section 6): the shop floor grows down to row 14 with shelves for the four
+// new products, and the queue gets two more slots. The kiosk part keeps its tiles.
+export const SHOP_MAP: MapDefinition = {
+  rows: [
+    'xxxxxxxxxxxxxxxxxxxxxxxx',
+    'xxxxxxxxxxxxxxxxxxxxxxxx',
+    'xxxxxxxxxxxxxxxxxxxxxxxx',
+    'xxxxxxxxxxxxxxxxxxxxxxxx',
+    'x##############xxxxxxxxx',
+    'x#S.S.S.S.#GGG#xxxxxxxxx',
+    'x#........,,,,#xxxxxxxxx',
+    'x#S....QCK#,,,#xxxxxxxxx',
+    'x#.....QCK#,,,#xxxxxxxxx',
+    'x#S....Q..#,,,#xxxxxxxxx',
+    'x#.....Q..#RRR#xxxxxxxxx',
+    'x#S....Q..#####xxxxxxxxx',
+    'x#.....Q..#xxxxxxxxxxxxx',
+    'x#S.S.....#xxxxxxxxxxxxx',
+    'x####D#####xxxxxxxxxxxxx',
+    'xxxxxxxxxxxxxxxxxxxxxxxx',
+  ],
+  shelfProducts: [
+    'cat-dry-food-1kg',
+    'cat-litter-10l',
+    'pet-snack',
+    'dog-dry-food-1kg',
+    'pet-toy',
+    'wet-cat-food',
+    'pet-shampoo',
+    'pet-vitamins',
+    'collar-leash',
+  ],
 };

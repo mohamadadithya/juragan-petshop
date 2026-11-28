@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { products } from '@/sim/content/products';
-import { STARTING_MAP } from '@/sim/content/maps';
-import { isWalkable, parseLayout, tileIndex, tileX, tileY } from '@/sim/world/layout';
+import { SHOP_MAP, STARTING_MAP } from '@/sim/content/maps';
+import {
+  isFullyConnected,
+  isWalkable,
+  parseLayout,
+  tileIndex,
+  tileX,
+  tileY,
+} from '@/sim/world/layout';
 import { findPath } from '@/sim/world/pathfinding';
 
 const layout = parseLayout(STARTING_MAP);
@@ -18,9 +25,9 @@ describe('starting map', () => {
     expect(layout.version).toBe(1);
   });
 
-  it('has one shelf per product, each with a walkable access tile next to it', () => {
+  it('has one shelf per kiosk product, each with a walkable access tile next to it', () => {
     expect(layout.shelves.map((shelf) => shelf.productId)).toEqual(
-      products.map((product) => product.id),
+      products.filter((product) => product.stage === 'kiosk').map((product) => product.id),
     );
     for (const shelf of layout.shelves) {
       expect(isWalkable(layout, shelf.tile)).toBe(false);
@@ -67,6 +74,20 @@ describe('starting map', () => {
     for (const target of [...layout.shelves.map((shelf) => shelf.access), ...layout.queue]) {
       expect(findPath(layout, layout.door, target)).not.toBeNull();
     }
+  });
+});
+
+describe('shop map', () => {
+  const shop = parseLayout(SHOP_MAP);
+
+  it('has the same size, a shelf for every product and everything reachable from the door', () => {
+    expect([shop.width, shop.height]).toEqual([layout.width, layout.height]);
+    expect(shop.shelves.map((shelf) => shelf.productId).sort()).toEqual(
+      products.map((product) => product.id).sort(),
+    );
+    expect(shop.registers).toHaveLength(2);
+    expect(shop.queue.length).toBeGreaterThan(layout.queue.length);
+    expect(isFullyConnected(shop)).toBe(true);
   });
 });
 

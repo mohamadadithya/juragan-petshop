@@ -18,6 +18,7 @@ const GROUND: Record<TileKind, number> = {
   CASHIER: 0xeadbc2,
   QUEUE: 0xe9d6b6,
   WAREHOUSE: 0xe0d6c6,
+  STAFF_FLOOR: 0xe7ddcd,
   // A soft mat where staff rest.
   BREAK: 0xcfe3cf,
 };
@@ -51,7 +52,7 @@ const SHELF_SLOTS = [0, 1].flatMap((layer) =>
   [0.62, 0.3].flatMap((row) => [0.22, 0.5, 0.78].map((column) => ({ layer, row, column }))),
 );
 export const GOODS_SLOTS = SHELF_SLOTS.length;
-const SIGN = { width: 60, height: 24, radius: 4, fill: 0xfffaf0, lift: 6 };
+const SIGN = { width: 60, height: 24, radius: 4, fill: 0xfffaf0, lift: 16 };
 const EMPTY_STOCK_COLOR = 0xc0392b;
 
 export interface Scenery {
@@ -64,6 +65,8 @@ export interface Scenery {
   goods: Map<ProductId, Sprite[]>;
   /** The stock line on each shelf's sign, updated from the UI snapshot. */
   stockLabels: Map<ProductId, Text>;
+  /** Each shelf's body with its tile, for picking shelves by their visible block. */
+  shelfBodies: { tile: number; body: Graphics }[];
 }
 
 /** Shows `units/capacity` on a shelf sign, in red when the shelf is empty. */
@@ -141,7 +144,13 @@ export function createScenery(
   products: Record<ProductId, Texture>,
   textResolution: number,
 ): Scenery {
-  const scenery: Scenery = { objects: [], occluders: [], goods: new Map(), stockLabels: new Map() };
+  const scenery: Scenery = {
+    objects: [],
+    occluders: [],
+    goods: new Map(),
+    stockLabels: new Map(),
+    shelfBodies: [],
+  };
   const place = (object: Container, x: number, y: number) => {
     object.zIndex = depthOf(x + 0.5, y + 0.5);
     scenery.objects.push(object);
@@ -172,6 +181,7 @@ export function createScenery(
     scenery.occluders.push(body, ...goods);
     scenery.goods.set(productId, goods);
     scenery.stockLabels.set(productId, stock);
+    scenery.shelfBodies.push({ tile, body });
   }
   return scenery;
 }

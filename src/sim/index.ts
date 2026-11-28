@@ -17,6 +17,7 @@ export { tileKinds, type TileKind } from './world/layout';
 export { hashState } from './core/hash';
 export {
   createUiSnapshot,
+  type NextStageSnapshot,
   type ProductSnapshot,
   type ShopPhase,
   type StaffSnapshot,
@@ -25,6 +26,7 @@ export {
 } from './snapshot';
 export type { Command, RejectionReason } from './commands';
 export type { ProductId } from './content/products';
+export type { StageId } from './content/stages';
 export type {
   Candidate,
   CustomerMode,
@@ -87,6 +89,9 @@ export function createGame({ seed, ownerName, shopName }: NewGameOptions): GameS
     seed,
     tick: 0,
     status: 'running',
+    stage: 0,
+    cumulativeRevenue: 0,
+    announcedStage: 0,
     shopName: shopName.trim(),
     people: [
       {

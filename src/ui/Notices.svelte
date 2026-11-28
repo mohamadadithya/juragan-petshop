@@ -12,6 +12,8 @@
         return id.rejections[notice.reason];
       case 'BANKRUPT':
         return id.notices.bankrupt;
+      case 'STAGE_AVAILABLE':
+        return id.notices.stageAvailable(id.stages[notice.stage]);
       case 'GAME_SAVED':
         return id.notices.saved(id.slots[notice.slot]);
       case 'SAVE_FAILED':
@@ -25,7 +27,8 @@
     }
   }
 
-  const isWarning = (notice: Notice) => notice.type !== 'GAME_SAVED';
+  const isWarning = (notice: Notice) =>
+    notice.type !== 'GAME_SAVED' && notice.type !== 'STAGE_AVAILABLE';
 </script>
 
 <div class="notices" aria-live="polite">

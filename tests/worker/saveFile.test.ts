@@ -102,6 +102,24 @@ describe('save files', () => {
     expect(file.state.tick).toBe(state.tick + TICKS_PER_DAY);
   });
 
+  it('migrates a version 4 save (Phase 4, no stages) to the current version', () => {
+    const { state } = runGame({ seed: 3, days: 3, bot: bots.fair });
+    const v4 = JSON.parse(encodeSave(state, 0).file);
+    const { stage, cumulativeRevenue, announcedStage, ...stateV4 } = v4.state;
+    expect([stage, cumulativeRevenue, announcedStage]).not.toContain(undefined);
+    v4.schemaVersion = 4;
+    v4.state = { ...stateV4, inventory: state.inventory.slice(0, 5) };
+
+    const file = decodeSave(JSON.stringify(v4));
+    expect(file.schemaVersion).toBe(SCHEMA_VERSION);
+    expect(file.state).toMatchObject({ stage: 0, announcedStage: 0 });
+    expect(file.state.cumulativeRevenue).toBe(state.cumulativeRevenue);
+    expect(file.state.inventory.map((stock) => stock.productId)).toEqual(
+      state.inventory.map((stock) => stock.productId),
+    );
+    expect(hashState(file.state)).toBe(hashState(state));
+  });
+
   it('lets orders placed while preparing (saved at tick 0 by version 2) arrive on day 1', () => {
     const state = createGame({ seed: 4, ownerName: 'Sari', shopName: 'Toko Sari' });
     applyCommands(state, [{ type: 'BUY_STOCK', productId: 'pet-toy', packs: 1 }]);
