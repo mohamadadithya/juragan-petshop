@@ -80,6 +80,7 @@
       · hire staff
       <button data-testid="dev-hire-staff" onclick={() => game.devHireStaff(10)}>10</button>
     </div>
+    <div><a href="?dev=save-editor" target="_blank">save editor</a></div>
   </aside>
 {/if}
 
