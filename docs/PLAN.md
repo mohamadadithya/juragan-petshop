@@ -710,3 +710,4 @@ Ide berikut sengaja ditunda sampai Fase 7 selesai; masing-masing harus lolos fil
 - Ulasan pelanggan berupa teks pendek yang dihasilkan dari kepuasan.
 - Bursa karyawan lanjutan: tawar gaji saat rekrut, shift paruh waktu (pagi atau sore, gaji ±55%), pengalaman yang bertambah selama bekerja beserta permintaan naik gaji, dan moral karyawan.
 - Lokalisasi bahasa Inggris (struktur `i18n/` sudah disiapkan).
+- Enkripsi save data: file save dienkripsi dengan Web Crypto (AES-GCM, bawaan browser, tanpa dependency baru) sebelum disimpan ke IndexedDB, didekripsi di worker saat dimuat. Kuncinya ikut di bundle, jadi tujuannya mencegah edit iseng dan mendeteksi save yang rusak atau diubah, bukan keamanan sungguhan. Perlu `schemaVersion` baru dengan migrasi dari save JSON biasa, dan Save Editor dev harus ikut bisa mendekripsi dan mengenkripsi ulang.
