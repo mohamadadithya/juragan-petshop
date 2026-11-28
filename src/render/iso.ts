@@ -108,3 +108,12 @@ export function clampAxis(offset: number, content: Span, visible: Span, slack: n
   const min = visible.start + visible.size - (content.start + content.size) - slack;
   return Math.min(max, Math.max(min, offset));
 }
+
+/**
+ * How many item sprites a shelf shows for its stock: none when empty, at least one while
+ * anything is left, otherwise in proportion to the capacity.
+ */
+export function goodsShown(units: number, capacity: number, slots: number): number {
+  if (units <= 0) return 0;
+  return Math.min(slots, Math.max(1, Math.round((units / capacity) * slots)));
+}

@@ -100,6 +100,10 @@ export function parseLayout(map: MapDefinition): Layout {
   if (shelfTiles.length !== map.shelfProducts.length) {
     throw new Error('Every shelf tile needs exactly one product');
   }
+  // Stock is kept per product, so each product may have only one shelf.
+  if (new Set(map.shelfProducts).size !== map.shelfProducts.length) {
+    throw new Error('Each product may appear on a shelf only once');
+  }
   layout.shelves = shelfTiles.map((tile, index) => {
     const access = neighbours(layout, tile).find((neighbour) => isWalkable(layout, neighbour));
     const productId = map.shelfProducts[index];

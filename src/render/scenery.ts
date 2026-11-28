@@ -1,8 +1,8 @@
-import { Graphics } from 'pixi.js';
+import { Container, Graphics, Sprite, type Texture } from 'pixi.js';
 import type { ProductId, TileKind } from '../sim';
 import type { WorldView } from '../worker/protocol';
 import { drawBlock } from './blocks';
-import { depthOf, diamond, isFrontWall, mix, shades, tileBox } from './iso';
+import { depthOf, diamond, isFrontWall, mix, project, shades, tileBox } from './iso';
 
 // The static world in isometric style: a flat ground layer and standing objects
 // (walls, shelves, counter) that are depth-sorted together with the people.
@@ -21,13 +21,6 @@ const WALL = shades(0xb79a7a);
 const WALL_HEIGHT = { back: 46, front: 10 };
 const SHELF = shades(0x8a6a4a);
 const COUNTER = shades(0x6f5843);
-const PRODUCT_COLORS: Record<ProductId, number> = {
-  'cat-dry-food-1kg': 0xe0873a,
-  'cat-litter-10l': 0x7fb0cf,
-  'pet-snack': 0xd16b8a,
-  'dog-dry-food-1kg': 0xb07a45,
-  'pet-toy': 0x72b356,
-};
 
 const xOf = (world: WorldView, tile: number) => tile % world.width;
 const yOf = (world: WorldView, tile: number) => Math.floor(tile / world.width);
@@ -44,28 +37,59 @@ export function drawGround(world: WorldView): Graphics {
   return ground;
 }
 
-const SHELF_HEIGHT = 30;
-const GOODS_SPOTS = [
-  [0.16, 0.16],
-  [0.52, 0.16],
-  [0.16, 0.52],
-  [0.52, 0.52],
-] as const;
+const SHELF_HEIGHT = 16;
+/** Height of one layer of stacked goods on a shelf. */
+const LAYER_HEIGHT = 13;
+/** Slot positions on a shelf's top, front row first, so a nearly empty shelf still reads. */
+const SHELF_SLOTS = [0, 1].flatMap((layer) =>
+  [0.62, 0.3].flatMap((row) => [0.22, 0.5, 0.78].map((column) => ({ layer, row, column }))),
+);
+export const GOODS_SLOTS = SHELF_SLOTS.length;
 
-/** A shelf with four boxes of its product on top, coloured per product. */
-function shelf(x: number, y: number, productId: ProductId): Graphics {
-  const graphics = drawBlock(new Graphics(), tileBox(x, y, SHELF_HEIGHT, 0.08), SHELF);
-  const goods = shades(PRODUCT_COLORS[productId]);
-  for (const [dx, dy] of GOODS_SPOTS) {
-    const box = { x0: x + dx, y0: y + dy, x1: x + dx + 0.3, y1: y + dy + 0.3 };
-    drawBlock(graphics, { ...box, base: SHELF_HEIGHT, height: 9 }, goods);
-  }
-  return graphics;
+export interface Scenery {
+  /** Everything that stands up, for the depth-sorted layer. */
+  objects: Container[];
+  /** Shapes that hide people standing behind them (for hover): walls, counters, shelf bodies
+   *  and the packs on the shelves (only while visible). */
+  occluders: (Graphics | Sprite)[];
+  /** Item sprites per shelf, in fill order; the renderer shows as many as the stock allows. */
+  goods: Map<ProductId, Sprite[]>;
+}
+
+/** A low gondola with slots for the product's packs; all packs start hidden. */
+function shelf(
+  x: number,
+  y: number,
+  product: Texture,
+): { body: Graphics; goods: Sprite[]; root: Container } {
+  const body = drawBlock(new Graphics(), tileBox(x, y, SHELF_HEIGHT, 0.08), SHELF);
+  const root = new Container({ sortableChildren: true });
+  root.addChild(body);
+  const goods = SHELF_SLOTS.map(({ layer, row, column }) => {
+    // Rows run along the tile's x axis, columns along its y axis, as seen in isometric view.
+    const gridX = x + row;
+    const gridY = y + column;
+    const point = project(gridX, gridY);
+    const sprite = new Sprite(product);
+    sprite.anchor.set(0.5, 1);
+    sprite.scale.set(0.85);
+    sprite.position.set(point.x, point.y - SHELF_HEIGHT - layer * LAYER_HEIGHT);
+    // Back slots first, the lower layer before the upper one.
+    sprite.zIndex = 1 + layer * 10 + gridX + gridY;
+    sprite.visible = false;
+    root.addChild(sprite);
+    return sprite;
+  });
+  return { body, goods, root };
 }
 
 /** Standing objects, each with its depth so people can walk in front of and behind them. */
-export function createObjects(world: WorldView): Graphics[] {
-  const objects: Graphics[] = [];
+export function createScenery(world: WorldView, products: Record<ProductId, Texture>): Scenery {
+  const scenery: Scenery = { objects: [], occluders: [], goods: new Map() };
+  const place = (object: Container, x: number, y: number) => {
+    object.zIndex = depthOf(x + 0.5, y + 0.5);
+    scenery.objects.push(object);
+  };
   world.tiles.forEach((kind, tile) => {
     const x = xOf(world, tile);
     const y = yOf(world, tile);
@@ -76,15 +100,16 @@ export function createObjects(world: WorldView): Graphics[] {
     }
     if (kind === 'COUNTER') object = drawBlock(new Graphics(), tileBox(x, y, 22, 0.04), COUNTER);
     if (!object) return;
-    object.zIndex = depthOf(x + 0.5, y + 0.5);
-    objects.push(object);
+    place(object, x, y);
+    scenery.occluders.push(object);
   });
   for (const { productId, tile } of world.shelves) {
     const x = xOf(world, tile);
     const y = yOf(world, tile);
-    const object = shelf(x, y, productId);
-    object.zIndex = depthOf(x + 0.5, y + 0.5);
-    objects.push(object);
+    const { body, goods, root } = shelf(x, y, products[productId]);
+    place(root, x, y);
+    scenery.occluders.push(body, ...goods);
+    scenery.goods.set(productId, goods);
   }
-  return objects;
+  return scenery;
 }

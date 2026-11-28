@@ -47,6 +47,14 @@ describe('starting map', () => {
   });
 });
 
+describe('parseLayout', () => {
+  it('rejects two shelves for one product (stock is kept per product)', () => {
+    expect(() => parseLayout({ rows: ['S.S'], shelfProducts: ['pet-toy', 'pet-toy'] })).toThrow(
+      /once/,
+    );
+  });
+});
+
 describe('findPath', () => {
   const open = parseLayout({ rows: ['.....', '.###.', '.....'], shelfProducts: [] });
 

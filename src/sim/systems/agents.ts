@@ -262,7 +262,8 @@ export function renderAgents(state: GameState): RenderAgent[] {
     x: tileX(layout, layout.cashier),
     y: tileY(layout, layout.cashier),
     state: serving ? 'WORKING' : 'IDLE',
-    facing: 'left',
+    // Faces the queue (towards the viewer), so the player sees who serves.
+    facing: 'down',
     emote: 'none',
   };
   return [

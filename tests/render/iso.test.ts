@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { clampAxis, depthOf, isFrontWall, mix, project, shades, tileCentre } from '@/render/iso';
+import {
+  clampAxis,
+  depthOf,
+  goodsShown,
+  isFrontWall,
+  mix,
+  project,
+  shades,
+  tileCentre,
+} from '@/render/iso';
 import type { WorldView } from '@/worker/protocol';
 
 describe('isometric projection', () => {
@@ -75,5 +84,18 @@ describe('clampAxis (camera)', () => {
     expect(clampAxis(500, content, visible, 20)).toBe(120);
     expect(clampAxis(-2000, content, visible, 20)).toBe(-520);
     expect(clampAxis(-200, content, visible, 20)).toBe(-200);
+  });
+});
+
+describe('goodsShown (shelf stock on screen)', () => {
+  it('shows nothing on an empty shelf and at least one item while anything is left', () => {
+    expect(goodsShown(0, 50, 12)).toBe(0);
+    expect(goodsShown(1, 50, 12)).toBe(1);
+  });
+
+  it('scales with the stock and never exceeds the slots', () => {
+    expect(goodsShown(25, 50, 12)).toBe(6);
+    expect(goodsShown(50, 50, 12)).toBe(12);
+    expect(goodsShown(80, 50, 12)).toBe(12);
   });
 });

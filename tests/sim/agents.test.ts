@@ -161,7 +161,8 @@ describe('renderAgents', () => {
   it('always includes the owner at the cashier tile', () => {
     const state = newGame();
     const owner = renderAgents(state).find((agent) => agent.kind === 'owner');
-    expect(owner).toMatchObject({ id: 0, state: 'IDLE' });
+    // The owner faces the queue, towards the viewer.
+    expect(owner).toMatchObject({ id: 0, state: 'IDLE', facing: 'down' });
     expect(tileIndex(state.layout, owner?.x ?? -1, owner?.y ?? -1)).toBe(state.layout.cashier);
   });
 });
