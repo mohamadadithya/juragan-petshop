@@ -75,7 +75,7 @@ Belum ada peta atau pembeli yang berjalan. Itu masuk Fase 3.
 - Coverage `src/sim` 99,15%.
 
 **Playtest 15 menit**
-_Belum dilakukan. Diisi setelah playtest: 3 hal paling membosankan._
+_Ditunda: pemilik proyek melakukan playtest setelah semua fase selesai, lalu 3 hal paling membosankan dicatat di sini._
 
 - Code review PR #2 (`/code-review high`) menemukan 7 masalah. Semuanya valid dan sudah diperbaiki:
   - **Harga jual tidak bisa diubah.** Ada dua sebab:

@@ -378,7 +378,7 @@ DoD:
 
 DoD:
 
-- Playtest 15 menit tanpa bug pemblokir; 3 hal paling membosankan dicatat di devlog.
+- Playtest 15 menit tanpa bug pemblokir; 3 hal paling membosankan dicatat di devlog. (Ditunda: dilakukan pemilik proyek setelah semua fase selesai.)
 - 0 long task > 50 ms di main thread selama 5 menit bermain di 4x.
 - Update UI ≤ 4 kali per detik (counter).
 - Test round-trip: save → load → hash state sama.
@@ -444,6 +444,7 @@ DoD:
 - [ ] Pengaturan: volume, kecepatan default, reduced motion.
 - [ ] Aksesibilitas: semua panel bisa dioperasikan dengan keyboard; kontras teks UI memenuhi WCAG AA.
 - [ ] Suara (opsional).
+- [ ] Hilangkan 2 long task > 50 ms saat toko tutup dengan throttle CPU 4× (render kartu laporan + layout ulang; sisa dari Fase 2 dan 3, lihat `docs/perf.md`).
 - [ ] README: GIF demo, diagram arsitektur, tabel angka dari `docs/perf.md`, cara menjalankan.
 - [ ] Lighthouse CI.
 - [ ] Studi kasus portfolio: masalah → keputusan arsitektur → angka hasil.
