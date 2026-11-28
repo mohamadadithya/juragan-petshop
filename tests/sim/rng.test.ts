@@ -80,4 +80,8 @@ describe('rng', () => {
     expect(counts[1]).toBe(0);
     expect((counts[2] ?? 0) / (counts[0] ?? 1)).toBeCloseTo(3, 0);
   });
+
+  it('weightedIndex throws when no weight is positive', () => {
+    expect(() => weightedIndex(createRng(1, 0), [0, 0])).toThrow();
+  });
 });

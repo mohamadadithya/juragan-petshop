@@ -11,7 +11,7 @@ import {
   weightedIndex,
   type RngState,
 } from '../core/rng';
-import { dayOf, isWeekend, TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
+import { dayOf, hourOf, isWeekend, TICKS_PER_HOUR } from '../core/time';
 import type { GameState, ProductStock, SimEvent } from '../core/types';
 
 // Aggregate mode (PLAN section 7): customers are sampled per hour without walking agents.
@@ -22,7 +22,7 @@ export function buyChance(price: number, referencePrice: number, sensitivity: nu
 
 function arrivalRate(state: GameState): number {
   const { customers } = config;
-  const hourIndex = Math.floor((state.tick % TICKS_PER_DAY) / TICKS_PER_HOUR);
+  const hourIndex = hourOf(state.tick) - config.openHour;
   const dayFactor = isWeekend(dayOf(state.tick)) ? customers.weekendFactor : 1;
   const reputationFactor = 0.5 + state.reputation / 100;
   return (
@@ -82,7 +82,6 @@ function visit(state: GameState, arrivalTick: number, events: SimEvent[]): void 
     stock.shelf -= 1;
     basket.push(index);
     score += satisfaction.bought;
-    if (stock.shelf === 0) markStockOut(state, stock, events);
   }
 
   if (basket.length === 0) {
@@ -107,15 +106,24 @@ function visit(state: GameState, arrivalTick: number, events: SimEvent[]): void 
     // shortcut: cost of goods uses today's supplier price; track purchase cost once supplier prices change (Phase 5 events).
     costOfGoods += itemAt(products, index).costPrice;
   }
-  record(state, { tick: arrivalTick, kind: 'SALE', amount: revenue });
+  // Booked at the hour's tick, not the arrival minute, so the ledger stays in tick order.
+  record(state, { tick: state.tick, kind: 'SALE', amount: revenue });
   state.today.revenue += revenue;
   state.today.costOfGoodsSold += costOfGoods;
   state.today.customersBought += 1;
   addSatisfaction(state, score / wishlist.length);
   events.push({ type: 'SALE', amount: revenue });
+  // Only after checkout: an angry customer puts items back, so the shelf may not stay empty.
+  for (const index of basket) {
+    const stock = itemAt(state.inventory, index);
+    if (stock.shelf === 0) markStockOut(state, stock, events);
+  }
 }
 
-/** Call at the start of an open hour; simulates every customer arriving during that hour. */
+/**
+ * Call at the start of an open hour; simulates every customer arriving during that hour.
+ * Prices and stock are read once here, so commands sent mid-hour take effect from the next hour.
+ */
 export function simulateHour(state: GameState, events: SimEvent[]): void {
   const rng = state.rng.customers;
   const arrivals = poisson(rng, arrivalRate(state));

@@ -72,7 +72,8 @@ export function weightedIndex(rng: RngState, weights: readonly number[]): number
     roll -= weight;
   }
   // Float rounding left roll >= 0: fall back to the last pickable index.
-  let last = 0;
+  let last = -1;
   for (const [index, weight] of weights.entries()) if (weight > 0) last = index;
+  if (last < 0) throw new Error('weightedIndex needs at least one positive weight');
   return last;
 }

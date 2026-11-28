@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { config } from '@sim/config';
 import { step, type SimEvent } from '@sim';
-import { TICKS_PER_DAY } from '@sim/core/time';
+import { dayOf, TICKS_PER_DAY } from '@sim/core/time';
 import { endDay } from '@sim/systems/economy';
 import { applyDailyReputation } from '@sim/systems/reputation';
 import { newGame } from './helpers';
@@ -25,6 +25,15 @@ describe('endDay', () => {
     });
     expect(state.money).toBe(config.startingCapital - 175_000);
     expect(state.today.customersArrived).toBe(0);
+  });
+
+  it('books closing costs on the day that closes and frees the cashier for the next morning', () => {
+    const state = newGame();
+    state.cashierFreeAtTick = TICKS_PER_DAY + 5;
+    state.tick = TICKS_PER_DAY;
+    endDay(state, []);
+    expect(state.ledger.map((entry) => dayOf(entry.tick))).toEqual([1, 1]);
+    expect(state.cashierFreeAtTick).toBe(TICKS_PER_DAY);
   });
 
   it('goes bankrupt after 3 day ends below zero in a row, then rejects commands', () => {

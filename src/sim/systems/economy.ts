@@ -18,10 +18,14 @@ export function createDailyStats(): DailyStats {
   };
 }
 
-/** Runs at closing time: daily costs, reputation, report, bankruptcy check. */
+/**
+ * Runs at closing time, when `state.tick` is already the next day's first tick:
+ * daily costs, reputation, report, bankruptcy check, cashier reset.
+ */
 export function endDay(state: GameState, events: SimEvent[]): void {
-  record(state, { tick: state.tick, kind: 'RENT', amount: -config.dailyRent });
-  record(state, { tick: state.tick, kind: 'OPERATING_COST', amount: -config.dailyOperatingCost });
+  const closingTick = state.tick - 1;
+  record(state, { tick: closingTick, kind: 'RENT', amount: -config.dailyRent });
+  record(state, { tick: closingTick, kind: 'OPERATING_COST', amount: -config.dailyOperatingCost });
   const { today } = state;
   today.operatingCosts += config.dailyRent + config.dailyOperatingCost;
 
@@ -29,7 +33,7 @@ export function endDay(state: GameState, events: SimEvent[]): void {
   state.negativeDayStreak = state.money < 0 ? state.negativeDayStreak + 1 : 0;
 
   const report: DayReport = {
-    day: dayOf(state.tick - 1),
+    day: dayOf(closingTick),
     revenue: today.revenue,
     costOfGoodsSold: today.costOfGoodsSold,
     operatingCosts: today.operatingCosts,
@@ -49,4 +53,6 @@ export function endDay(state: GameState, events: SimEvent[]): void {
     events.push({ type: 'BANKRUPT' });
   }
   state.today = createDailyStats();
+  // The night is skipped, so nobody can still be queuing at opening.
+  state.cashierFreeAtTick = state.tick;
 }

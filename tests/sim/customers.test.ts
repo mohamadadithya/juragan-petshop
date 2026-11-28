@@ -64,9 +64,30 @@ describe('simulateHour (aggregate mode)', () => {
     expect(state.today.customersLeftAngry).toBeGreaterThan(0);
     expect(state.today.customersBought).toBe(0);
     expect(state.inventory.every((stock) => stock.shelf === 20)).toBe(true);
+    expect(state.today.stockedOut).toEqual([]);
+    expect(events.some((event) => event.type === 'STOCK_OUT')).toBe(false);
     expect(events.filter((event) => event.type === 'CUSTOMER_LEFT_ANGRY')).toHaveLength(
       state.today.customersLeftAngry,
     );
+  });
+
+  it('does not report a stock-out when an angry customer puts the last unit back', () => {
+    const state = newGame();
+    fillShelves(state, 1);
+    state.cashierFreeAtTick = 1_000_000;
+    const events = simulateDay(state);
+    expect(state.inventory.every((stock) => stock.shelf === 1)).toBe(true);
+    expect(state.today.stockedOut).toEqual([]);
+    expect(events.some((event) => event.type === 'STOCK_OUT')).toBe(false);
+  });
+
+  it('books sales at the current tick, keeping the ledger in tick order', () => {
+    const state = newGame();
+    fillShelves(state, 20);
+    simulateDay(state);
+    const ticks = state.ledger.map((entry) => entry.tick);
+    expect(ticks).toEqual([...ticks].sort((a, b) => a - b));
+    expect(ticks.every((tick) => tick % TICKS_PER_HOUR === 0)).toBe(true);
   });
 
   it('brings more customers on weekends', () => {

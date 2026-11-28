@@ -13,6 +13,7 @@ export type Command =
 
 export type RejectionReason =
   | 'GAME_OVER'
+  | 'UNKNOWN_COMMAND'
   | 'UNKNOWN_PRODUCT'
   | 'INVALID_QUANTITY'
   | 'SHELF_FULL'
@@ -66,5 +67,7 @@ export function applyCommand(state: GameState, command: Command): RejectionReaso
       return buyStock(state, product, stock, command.packs);
     case 'SET_PRICE':
       return setPrice(product, stock, command.price);
+    default:
+      return 'UNKNOWN_COMMAND';
   }
 }

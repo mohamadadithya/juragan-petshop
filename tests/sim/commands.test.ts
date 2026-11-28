@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { type Command } from '@sim';
 import { applyCommand } from '@sim/commands';
 import { config } from '@sim/config';
+import { products } from '@sim/content/products';
 import { newGame } from './helpers';
 
 describe('BUY_STOCK', () => {
@@ -20,7 +22,8 @@ describe('BUY_STOCK', () => {
     const state = newGame();
     state.money = Number.MAX_SAFE_INTEGER;
     const buy = { type: 'BUY_STOCK', productId: 'pet-toy', packs: 1 } as const;
-    const packsToFill = config.shelfCapacity / 10; // pet-toy pack size
+    const packSize = products.find((product) => product.id === 'pet-toy')?.packSize ?? 0;
+    const packsToFill = config.shelfCapacity / packSize;
     expect(applyCommand(state, { ...buy, packs: packsToFill - 1 })).toBe(null);
     expect(applyCommand(state, buy)).toBe(null);
     expect(applyCommand(state, buy)).toBe('SHELF_FULL');
@@ -61,5 +64,12 @@ describe('SET_PRICE', () => {
     expect(applyCommand(newGame(), { type: 'SET_PRICE', productId: 'pet-toy', price })).toBe(
       'INVALID_PRICE',
     );
+  });
+});
+
+describe('applyCommand', () => {
+  it('rejects a command type it does not know', () => {
+    const command = { type: 'BUY_STOK', productId: 'pet-toy', packs: 1 } as unknown as Command;
+    expect(applyCommand(newGame(), command)).toBe('UNKNOWN_COMMAND');
   });
 });

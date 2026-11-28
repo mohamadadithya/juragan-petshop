@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hashState } from '@sim/core/hash';
+import { hashState } from '@sim';
 
 describe('hashState', () => {
   it('ignores key order', () => {
