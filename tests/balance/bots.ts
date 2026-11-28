@@ -2,7 +2,7 @@ import type { Command, GameState } from '@sim';
 import { config } from '@sim/config';
 import { products } from '@sim/content/products';
 import { itemAt } from '@sim/core/array';
-import { pendingQuantity } from '@sim/systems/inventory';
+import { onHand, packsThatFit } from '@sim/systems/inventory';
 
 /** Called at the start of every open hour; returns the commands to send. */
 export type Bot = (state: GameState) => Command[];
@@ -19,10 +19,9 @@ function setPrices(priceMultiplier: number): Bot {
 }
 
 function restock(state: GameState): Command[] {
-  return products.flatMap((product, index): Command[] => {
-    const onHand = itemAt(state.inventory, index).shelf + pendingQuantity(state, product.id);
-    if (onHand >= config.shelfCapacity * RESTOCK_BELOW_SHARE) return [];
-    const packs = Math.floor((config.shelfCapacity - onHand) / product.packSize);
+  return products.flatMap((product): Command[] => {
+    if (onHand(state, product.id) >= config.shelfCapacity * RESTOCK_BELOW_SHARE) return [];
+    const packs = packsThatFit(state, product);
     return packs > 0 ? [{ type: 'BUY_STOCK', productId: product.id, packs }] : [];
   });
 }

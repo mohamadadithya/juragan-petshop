@@ -1,7 +1,6 @@
 import { applyCommand, type Command } from './commands';
 import { config } from './config';
 import { products } from './content/products';
-import type { Range } from './core/math';
 import { createRng, RNG_STREAMS, type RngState, type RngStream } from './core/rng';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from './core/time';
 import type { GameState, SimEvent } from './core/types';
@@ -10,7 +9,9 @@ import { createDailyStats, endDay } from './systems/economy';
 import { deliverOrders } from './systems/inventory';
 
 export { hashState } from './core/hash';
+export { createUiSnapshot, type ProductSnapshot, type UiSnapshot } from './snapshot';
 export type { Command, RejectionReason } from './commands';
+export type { ProductId } from './content/products';
 export type { DayReport, GameState, SimEvent } from './core/types';
 
 export interface NewGameOptions {
@@ -19,20 +20,35 @@ export interface NewGameOptions {
   shopName: string;
 }
 
-const OWNER_NAME_LENGTH = { min: 2, max: 24 };
-const SHOP_NAME_LENGTH = { min: 2, max: 32 };
+export type NameField = 'ownerName' | 'shopName';
 
-function validName(value: string, length: Range, label: string): string {
-  const name = value.trim();
-  if (name.length < length.min || name.length > length.max) {
-    throw new Error(`${label} must be ${length.min}-${length.max} characters`);
-  }
-  return name;
+export interface NameRuleViolation {
+  field: NameField;
+  min: number;
+  max: number;
+}
+
+// PLAN section 6: owner name 2-24 characters, shop name 2-32, counted after trimming.
+const NAME_LENGTHS = {
+  ownerName: { min: 2, max: 24 },
+  shopName: { min: 2, max: 32 },
+} as const;
+
+export function validateNewGame(names: Record<NameField, string>): NameRuleViolation[] {
+  return (Object.keys(NAME_LENGTHS) as NameField[]).flatMap((field) => {
+    const { min, max } = NAME_LENGTHS[field];
+    const length = names[field].trim().length;
+    return length < min || length > max ? [{ field, min, max }] : [];
+  });
 }
 
 export function createGame({ seed, ownerName, shopName }: NewGameOptions): GameState {
   if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) {
     throw new Error('Seed must be an unsigned 32-bit integer');
+  }
+  const violations = validateNewGame({ ownerName, shopName });
+  if (violations.length > 0) {
+    throw new Error(`Invalid names: ${violations.map((violation) => violation.field).join(', ')}`);
   }
   const rng = Object.fromEntries(
     RNG_STREAMS.map((stream, index) => [stream, createRng(seed, index)]),
@@ -42,11 +58,11 @@ export function createGame({ seed, ownerName, shopName }: NewGameOptions): GameS
     seed,
     tick: 0,
     status: 'running',
-    shopName: validName(shopName, SHOP_NAME_LENGTH, 'Shop name'),
+    shopName: shopName.trim(),
     people: [
       {
         id: 'person-1',
-        name: validName(ownerName, OWNER_NAME_LENGTH, 'Owner name'),
+        name: ownerName.trim(),
         role: 'owner',
         hiredOnDay: 1,
       },
@@ -68,11 +84,15 @@ export function createGame({ seed, ownerName, shopName }: NewGameOptions): GameS
   };
 }
 
-function applyCommands(state: GameState, commands: readonly Command[], events: SimEvent[]): void {
-  for (const command of commands) {
+/**
+ * Applies commands at the current tick (same effect as passing them to the next `step`)
+ * and returns a COMMAND_REJECTED event for each one that fails validation.
+ */
+export function applyCommands(state: GameState, commands: readonly Command[]): SimEvent[] {
+  return commands.flatMap((command): SimEvent[] => {
     const reason = applyCommand(state, command);
-    if (reason) events.push({ type: 'COMMAND_REJECTED', command, reason });
-  }
+    return reason ? [{ type: 'COMMAND_REJECTED', command, reason }] : [];
+  });
 }
 
 /**
@@ -81,14 +101,11 @@ function applyCommands(state: GameState, commands: readonly Command[], events: S
  */
 export function step(state: GameState, commands: readonly Command[]): SimEvent[] {
   const events: SimEvent[] = [];
-  if (state.status !== 'running') {
-    applyCommands(state, commands, events);
-    return events;
-  }
+  if (state.status !== 'running') return applyCommands(state, commands);
 
   const minuteOfDay = state.tick % TICKS_PER_DAY;
   // Commands first, so orders placed overnight are delivered at this opening.
-  applyCommands(state, commands, events);
+  events.push(...applyCommands(state, commands));
   if (minuteOfDay === 0) deliverOrders(state);
   if (minuteOfDay % TICKS_PER_HOUR === 0) simulateHour(state, events);
 

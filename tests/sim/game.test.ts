@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createGame, step } from '@sim';
+import { createGame, step, validateNewGame } from '@sim';
 import { config } from '@sim/config';
 import { products } from '@sim/content/products';
 import { TICKS_PER_DAY } from '@sim/core/time';
@@ -42,6 +42,16 @@ describe('createGame', () => {
     { seed: 2 ** 32, ownerName: 'Budi', shopName: 'Toko' },
   ])('rejects invalid options %o', (options) => {
     expect(() => createGame(options)).toThrow();
+  });
+});
+
+describe('validateNewGame', () => {
+  it('reports each name that breaks its length rule, after trimming', () => {
+    expect(validateNewGame({ ownerName: ' Budi ', shopName: 'Toko Budi' })).toEqual([]);
+    expect(validateNewGame({ ownerName: ' B ', shopName: 'x'.repeat(33) })).toEqual([
+      { field: 'ownerName', min: 2, max: 24 },
+      { field: 'shopName', min: 2, max: 32 },
+    ]);
   });
 });
 

@@ -4,7 +4,7 @@ import { itemAt } from './core/array';
 import { record } from './core/ledger';
 import { dayOf, isClosed } from './core/time';
 import type { GameState, ProductStock } from './core/types';
-import { pendingQuantity } from './systems/inventory';
+import { packCost, packsThatFit } from './systems/inventory';
 
 // productId is a plain string: commands come from the UI and are validated here.
 export type Command =
@@ -27,11 +27,8 @@ function buyStock(
   packs: number,
 ): RejectionReason | null {
   if (!Number.isSafeInteger(packs) || packs < 1) return 'INVALID_QUANTITY';
-  const quantity = packs * product.packSize;
-  if (stock.shelf + pendingQuantity(state, product.id) + quantity > config.shelfCapacity) {
-    return 'SHELF_FULL';
-  }
-  const cost = quantity * product.costPrice;
+  if (packs > packsThatFit(state, product)) return 'SHELF_FULL';
+  const cost = packs * packCost(product);
   if (cost > state.money) return 'INSUFFICIENT_FUNDS';
 
   record(state, { tick: state.tick, kind: 'STOCK_PURCHASE', amount: -cost });
@@ -39,10 +36,14 @@ function buyStock(
   const orderDay = isClosed(state.tick) ? dayOf(state.tick) - 1 : dayOf(state.tick);
   state.pendingOrders.push({
     productId: stock.productId,
-    quantity,
+    quantity: packs * product.packSize,
     arrivalDay: orderDay + config.supplierLeadDays,
   });
   return null;
+}
+
+export function maxPriceOf(product: ProductDefinition): number {
+  return product.referencePrice * config.maxPriceMultiplier;
 }
 
 function setPrice(
@@ -50,8 +51,9 @@ function setPrice(
   stock: ProductStock,
   price: number,
 ): RejectionReason | null {
-  const maxPrice = product.referencePrice * config.maxPriceMultiplier;
-  if (!Number.isSafeInteger(price) || price < 1 || price > maxPrice) return 'INVALID_PRICE';
+  if (!Number.isSafeInteger(price) || price < 1 || price > maxPriceOf(product)) {
+    return 'INVALID_PRICE';
+  }
   stock.price = price;
   return null;
 }

@@ -20,7 +20,11 @@ export function isClosed(tick: number): boolean {
   return tick > 0 && tick % TICKS_PER_DAY === 0;
 }
 
-/** Day 1 is a Monday, so days 6 and 7 of each week are Saturday and Sunday. */
+/** 0 = Monday ... 6 = Sunday; day 1 is a Monday. */
+export function dayOfWeek(day: number): number {
+  return (day - 1) % 7;
+}
+
 export function isWeekend(day: number): boolean {
-  return (day - 1) % 7 >= 5;
+  return dayOfWeek(day) >= 5;
 }
