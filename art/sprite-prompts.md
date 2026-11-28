@@ -31,8 +31,9 @@ Cara pakai:
 1. Buka percakapan baru di Gemini dengan model gambar.
 2. Lampirkan screenshot game sebagai referensi gaya. Setelah ada sheet yang bagus, lampirkan juga sheet itu untuk sheet berikutnya.
 3. Salin satu blok di bawah, tempel, kirim.
-4. Perbaiki lewat edit di percakapan yang sama, satu perubahan per permintaan, misalnya `Keep everything identical, only change the apron of the second character to #D45D8C.`
-5. Cek hasil dengan daftar di bagian 4, lalu simpan sebagai `assets/sprites/<file>.png`.
+4. Simpan hasil lewat tombol download Gemini, bukan screenshot: screenshot ikut membawa sudut membulat, tombol, dan ukuran yang berubah.
+5. Perbaiki lewat edit di percakapan yang sama, satu perubahan per permintaan, misalnya `Keep everything identical, only change the apron of the second character to #D45D8C.`
+6. Cek hasil dengan daftar di bagian 4, lalu simpan sebagai `assets/sprites/<file>.png`.
 
 ### Karakter
 
@@ -50,7 +51,7 @@ Layout: a strict grid of equal square cells (128x128 px each), one sprite per ce
 Background: solid flat magenta #FF00FF everywhere (no shadows on the background, no floor, no scenery).
 No text, no labels, no numbers, no watermark.
 
-Characters, about 40 px tall (a bit taller than half a tile width). Round head, rounded rectangle torso, short legs, skin #F1C7A1, rosy cheeks #E89A8A, dark brown hair #3B2F2A, pants #4A4F63. Women have long hair falling behind the shoulders. Small oval soft shadow under the feet.
+Characters, about 40 px tall (a bit taller than half a tile width). Round head, rounded rectangle torso, short legs, skin #F1C7A1, rosy cheeks #E89A8A, dark brown hair #3B2F2A, pants #4A4F63. Women have long hair falling behind the shoulders. No shadow under the feet (the game draws its own).
 
 Shop owner: cream shirt #FAF4EA, orange apron #E8833A.
 
@@ -74,7 +75,7 @@ Layout: a strict grid of equal square cells (128x128 px each), one sprite per ce
 Background: solid flat magenta #FF00FF everywhere (no shadows on the background, no floor, no scenery).
 No text, no labels, no numbers, no watermark.
 
-Characters, about 40 px tall (a bit taller than half a tile width). Round head, rounded rectangle torso, short legs, skin #F1C7A1, rosy cheeks #E89A8A, dark brown hair #3B2F2A, pants #4A4F63. Women have long hair falling behind the shoulders. Small oval soft shadow under the feet.
+Characters, about 40 px tall (a bit taller than half a tile width). Round head, rounded rectangle torso, short legs, skin #F1C7A1, rosy cheeks #E89A8A, dark brown hair #3B2F2A, pants #4A4F63. Women have long hair falling behind the shoulders. No shadow under the feet (the game draws its own).
 
 Cashier: cream shirt #FAF4EA, teal apron #2F7F75.
 
@@ -98,7 +99,7 @@ Layout: a strict grid of equal square cells (128x128 px each), one sprite per ce
 Background: solid flat magenta #FF00FF everywhere (no shadows on the background, no floor, no scenery).
 No text, no labels, no numbers, no watermark.
 
-Characters, about 40 px tall (a bit taller than half a tile width). Round head, rounded rectangle torso, short legs, skin #F1C7A1, rosy cheeks #E89A8A, dark brown hair #3B2F2A, pants #4A4F63. Women have long hair falling behind the shoulders. Small oval soft shadow under the feet.
+Characters, about 40 px tall (a bit taller than half a tile width). Round head, rounded rectangle torso, short legs, skin #F1C7A1, rosy cheeks #E89A8A, dark brown hair #3B2F2A, pants #4A4F63. Women have long hair falling behind the shoulders. No shadow under the feet (the game draws its own).
 
 Stock clerk: blue shirt #4D6A9C, yellow apron #F2C14E.
 
@@ -122,7 +123,7 @@ Layout: a strict grid of equal square cells (128x128 px each), one sprite per ce
 Background: solid flat magenta #FF00FF everywhere (no shadows on the background, no floor, no scenery).
 No text, no labels, no numbers, no watermark.
 
-Characters, about 40 px tall (a bit taller than half a tile width). Round head, rounded rectangle torso, short legs, skin #F1C7A1, rosy cheeks #E89A8A, dark brown hair #3B2F2A, pants #4A4F63. Women have long hair falling behind the shoulders. Small oval soft shadow under the feet.
+Characters, about 40 px tall (a bit taller than half a tile width). Round head, rounded rectangle torso, short legs, skin #F1C7A1, rosy cheeks #E89A8A, dark brown hair #3B2F2A, pants #4A4F63. Women have long hair falling behind the shoulders. No shadow under the feet (the game draws its own).
 
 Groomer: cream shirt #FAF4EA, pink apron #D45D8C, holding a small brush.
 
@@ -146,7 +147,7 @@ Layout: a strict grid of equal square cells (128x128 px each), one sprite per ce
 Background: solid flat magenta #FF00FF everywhere (no shadows on the background, no floor, no scenery).
 No text, no labels, no numbers, no watermark.
 
-Characters, about 40 px tall (a bit taller than half a tile width). Round head, rounded rectangle torso, short legs, skin #F1C7A1, rosy cheeks #E89A8A, dark brown hair #3B2F2A, pants #4A4F63. Women have long hair falling behind the shoulders. Small oval soft shadow under the feet.
+Characters, about 40 px tall (a bit taller than half a tile width). Round head, rounded rectangle torso, short legs, skin #F1C7A1, rosy cheeks #E89A8A, dark brown hair #3B2F2A, pants #4A4F63. Women have long hair falling behind the shoulders. No shadow under the feet (the game draws its own).
 
 Customers in casual shirts (no apron), front view.
 Row 1 (male): shirts #3F8F85, #E0874B, #6C8ED4.
@@ -169,7 +170,7 @@ Layout: a strict grid of equal square cells (128x128 px each), one sprite per ce
 Background: solid flat magenta #FF00FF everywhere (no shadows on the background, no floor, no scenery).
 No text, no labels, no numbers, no watermark.
 
-Characters, about 40 px tall (a bit taller than half a tile width). Round head, rounded rectangle torso, short legs, skin #F1C7A1, rosy cheeks #E89A8A, dark brown hair #3B2F2A, pants #4A4F63. Women have long hair falling behind the shoulders. Small oval soft shadow under the feet.
+Characters, about 40 px tall (a bit taller than half a tile width). Round head, rounded rectangle torso, short legs, skin #F1C7A1, rosy cheeks #E89A8A, dark brown hair #3B2F2A, pants #4A4F63. Women have long hair falling behind the shoulders. No shadow under the feet (the game draws its own).
 
 Same male head and shoulders, front view, shirt #3F8F85: neutral, happy, confused, angry.
 
@@ -325,7 +326,8 @@ Exactly 9 cells in a 3×3 grid.
 
 ## 4. Cek hasil sebelum dipakai
 
-- [ ] Background magenta polos di seluruh gambar, tanpa bayangan atau lantai.
+- [ ] Background magenta polos di seluruh gambar, tanpa bayangan (juga di bawah kaki) atau lantai.
+- [ ] File asli dari tombol download, bukan screenshot.
 - [ ] Grid rata: semua sel sama besar dan tidak ada sprite yang melewati batas sel.
 - [ ] Kaki atau alas tiap sprite ada di tengah bawah sel.
 - [ ] Skala sama dengan pack lain (bandingkan tinggi orang, hewan, dan rak).
