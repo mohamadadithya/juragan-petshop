@@ -206,6 +206,8 @@ export const id = {
     } satisfies Record<ProductId, string>,
     shelfStock: (units: number, capacity: number) => `${units}/${capacity}`,
     items: (count: number) => `${count} barang di keranjang`,
+    /** Rises above a customer's head when they pay. */
+    income: (amount: string) => `+${amount}`,
     states: {
       IDLE: 'Menunggu pembeli',
       WORKING: 'Melayani pembeli',

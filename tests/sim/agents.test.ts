@@ -34,7 +34,12 @@ describe('customers as agents', () => {
   it('walk in, browse, queue, pay at the cashier and leave', () => {
     const state = newGame();
     fillShelves(state, 20);
-    spawnCustomer(state, { wishlist: [0], sensitivity: 1.5, patience: 8, serviceMinutes: 2 });
+    const customer = spawnCustomer(state, {
+      wishlist: [0],
+      sensitivity: 1.5,
+      patience: 8,
+      serviceMinutes: 2,
+    });
     expect(state.customers).toHaveLength(1);
 
     const seen = new Set<string>();
@@ -46,7 +51,8 @@ describe('customers as agents', () => {
     }
     expect([...seen]).toEqual(['ENTERING', 'BROWSING', 'QUEUING', 'PAYING', 'LEAVING']);
     expect(state.customers).toHaveLength(0);
-    expect(events).toContainEqual({ type: 'SALE', amount: 50_000 });
+    // The sale names its customer, so the world can show the income above their head.
+    expect(events).toContainEqual({ type: 'SALE', amount: 50_000, customerId: customer.id });
     expect(state.inventory[0]?.shelf).toBe(19);
     expect(state.today.customersBought).toBe(1);
   });

@@ -233,7 +233,7 @@ export interface GameState {
 }
 
 export type SimEvent =
-  | { type: 'SALE'; amount: number }
+  | { type: 'SALE'; amount: number; customerId: number }
   | { type: 'STOCK_OUT'; productId: ProductId }
   | { type: 'CUSTOMER_LEFT_ANGRY'; customerId: number; customerName: string }
   | { type: 'COMMAND_REJECTED'; command: Command; reason: RejectionReason }

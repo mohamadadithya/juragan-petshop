@@ -1,4 +1,11 @@
-import { Application, Container, Sprite, type FederatedPointerEvent, type Graphics } from 'pixi.js';
+import {
+  Application,
+  Container,
+  Sprite,
+  Text,
+  type FederatedPointerEvent,
+  type Graphics,
+} from 'pixi.js';
 import type { ProductId, RenderAgent } from '../sim';
 import { decodeRenderFrame, type WorldView } from '../worker/protocol';
 import { clampAxis, depthOf, goodsShown, ISO_TILE, project, tileCentre } from './iso';
@@ -21,6 +28,22 @@ const HOVER_RADIUS = 16;
 /** Hover targets the body, which stands above the feet the sprite is anchored on. */
 const BODY_CENTRE_OFFSET = 20;
 const EMOTE_HEIGHT = 48;
+/** Texts like "+Rp 25.000" rise from above a head and fade out. */
+const FLOATING_TEXT = {
+  durationMs: 1200,
+  risePx: 26,
+  /** Starts above the emote bubble. */
+  startAbove: EMOTE_HEIGHT + 30,
+  /** A new text near one still rising starts this far above it, so they do not overlap. */
+  stackGap: 16,
+  stackWidth: 48,
+};
+const INCOME_STYLE = {
+  fontSize: 13,
+  fontWeight: '800',
+  fill: 0x2f8a4b,
+  stroke: { color: 0xffffff, width: 3 },
+} as const;
 const STEP_HEIGHT = 2;
 
 // Moving +x on the grid goes down-right on screen (towards the viewer), +y goes down-left.
@@ -66,6 +89,8 @@ export interface WorldRenderer {
   setInsets(insets: Insets): void;
   pushFrame(buffer: ArrayBuffer): void;
   onHover(listener: HoverListener): void;
+  /** Shows a short text (e.g. the income of a sale) rising above someone's head. */
+  showFloatingText(agentId: number, text: string): void;
   destroy(): void;
 }
 
@@ -116,7 +141,12 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
   const camera = new Container();
   const groundLayer = new Container();
   const sortedLayer = new Container({ sortableChildren: true });
-  camera.addChild(groundLayer, sortedLayer);
+  // Floating texts on top of everything in the world.
+  const floatLayer = new Container();
+  camera.addChild(groundLayer, sortedLayer, floatLayer);
+  const floating: { label: Text; startedAt: number; x: number; y: number }[] = [];
+  /** Labels that finished rising, reused so sales do not keep creating texts. */
+  const freeLabels: Text[] = [];
   app.stage.addChild(camera);
   app.stage.eventMode = 'static';
   app.stage.hitArea = app.screen;
@@ -234,7 +264,31 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
     }
   }
 
+  function createLabel(): Text {
+    const label = new Text({ text: '', style: INCOME_STYLE, resolution: sharpResolution });
+    label.anchor.set(0.5, 1);
+    floatLayer.addChild(label);
+    return label;
+  }
+
+  function animateFloatingTexts(now: number): void {
+    for (let index = floating.length - 1; index >= 0; index--) {
+      const item = floating[index];
+      if (!item) continue;
+      const progress = (now - item.startedAt) / FLOATING_TEXT.durationMs;
+      if (progress >= 1) {
+        item.label.visible = false;
+        freeLabels.push(item.label);
+        floating.splice(index, 1);
+        continue;
+      }
+      item.label.position.set(item.x, item.y - FLOATING_TEXT.risePx * progress);
+      item.label.alpha = 1 - progress * progress;
+    }
+  }
+
   function draw(): void {
+    animateFloatingTexts(performance.now());
     const sample = playback.sample(performance.now());
     if (!sample) return;
     const { from: before, to: after, alpha } = sample;
@@ -380,6 +434,23 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
         { tick, agents: new Map(agents.map((agent) => [agent.id, agent])) },
         performance.now(),
       );
+    },
+    showFloatingText(agentId, text) {
+      const sprite = sprites.get(agentId);
+      if (!sprite) return;
+      const label = freeLabels.pop() ?? createLabel();
+      label.text = text;
+      label.alpha = 1;
+      label.visible = true;
+      const { x } = sprite.body.position;
+      let y = sprite.body.y - FLOATING_TEXT.startAbove;
+      for (const item of floating) {
+        if (Math.abs(item.x - x) > FLOATING_TEXT.stackWidth) continue;
+        y = Math.min(y, item.label.y - FLOATING_TEXT.stackGap);
+      }
+      // Placed at once: the next text may stack on it before the next frame is drawn.
+      label.position.set(x, y);
+      floating.push({ label, startedAt: performance.now(), x, y });
     },
     onHover(listener) {
       hoverListener = listener;
