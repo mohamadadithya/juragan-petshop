@@ -1,17 +1,21 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { listSaves, readSave, writeSave, type SlotListing } from '../persistence/saves';
-  import { SAVE_SLOTS, type SaveFile, type SaveSlot } from '../worker/protocol';
-  import { listingOf, setMoney } from './saveEdits';
+  import { SAVE_SLOTS, SCHEMA_VERSION, type SaveFile, type SaveSlot } from '../worker/protocol';
+  import { isEditableSave, syncDerivedFields } from './saveEdits';
 
   // Dev-only save editor (opened with ?dev=save-editor): edit any slot's raw save file. The game
-  // migrates and checks the file when it is loaded from the main menu.
+  // migrates old files when loading but checks only their shape, not the invariants.
   let slots = $state<SlotListing[]>([]);
   let sourceSlot = $state<SaveSlot>('autosave');
   let targetSlot = $state<SaveSlot>('slot-3');
   let file = $state<SaveFile | null>(null);
   let json = $state('');
+  /** The JSON box has edits that `file` does not have yet. */
+  let jsonDirty = $state(false);
   let message = $state('');
+  // Quick edits target the current shape; the game would migrate an older file over them.
+  const outdated = $derived(file !== null && file.schemaVersion < SCHEMA_VERSION);
 
   const refreshSlots = async () => (slots = await listSaves());
   onMount(refreshSlots);
@@ -21,67 +25,84 @@
     return `${slot}: ${listing.shopName}, day ${listing.day}, Rp ${listing.money.toLocaleString('id-ID')}`;
   }
 
-  function open(next: SaveFile, from: string): void {
-    file = next;
-    json = JSON.stringify(next, null, 2);
-    message = `Loaded ${from} (schema ${next.schemaVersion}).`;
+  function parse(text: string): SaveFile | null {
+    try {
+      const value: unknown = JSON.parse(text);
+      if (isEditableSave(value)) return value;
+      message = 'Not a save file: it needs schemaVersion, state and summary.';
+    } catch (error) {
+      message = `Invalid JSON: ${(error as Error).message}`;
+    }
+    return null;
+  }
+
+  function open(text: string, from: string): void {
+    const parsed = parse(text);
+    if (!parsed) return;
+    file = parsed;
+    showJson();
+    message = `Loaded ${from} (schema ${parsed.schemaVersion}).`;
+  }
+
+  function showJson(): void {
+    if (file) json = JSON.stringify($state.snapshot(file), null, 2);
+    jsonDirty = false;
+  }
+
+  /** Takes unapplied JSON edits into `file`; false when the text is not a valid save. */
+  function applyJson(): boolean {
+    if (!jsonDirty) return true;
+    const parsed = parse(json);
+    if (!parsed) return false;
+    file = parsed;
+    jsonDirty = false;
+    message = 'JSON applied.';
+    return true;
   }
 
   async function load(): Promise<void> {
     const text = await readSave(sourceSlot);
-    if (!text) {
-      message = `${sourceSlot} is empty.`;
-      return;
-    }
-    open(JSON.parse(text) as SaveFile, sourceSlot);
+    if (text) open(text, sourceSlot);
+    else message = `${sourceSlot} is empty.`;
   }
 
-  /** Quick edits change `file`; the JSON view follows. */
-  function edited(): void {
-    if (file) json = JSON.stringify($state.snapshot(file), null, 2);
-  }
-
-  function applyJson(): void {
-    try {
-      file = JSON.parse(json) as SaveFile;
-      message = 'JSON applied.';
-    } catch (error) {
-      message = `Invalid JSON: ${(error as Error).message}`;
+  /** A quick edit from a number input; an empty or unchanged field leaves the file alone. */
+  function quickEdit(event: Event, edit: (file: SaveFile, value: number) => number): void {
+    const input = event.currentTarget as HTMLInputElement;
+    if (!file || !applyJson()) return;
+    if (input.value !== '') {
+      const stored = edit(file, Math.max(0, Math.round(Number(input.value))));
+      showJson();
+      input.value = String(stored);
     }
   }
 
   async function save(): Promise<void> {
-    if (!file) return;
-    const snapshot = $state.snapshot(file) as SaveFile;
-    await writeSave(targetSlot, JSON.stringify(snapshot), listingOf(snapshot, Date.now()));
+    if (!file || !applyJson()) return;
+    const listing = syncDerivedFields(file, Date.now());
+    showJson();
+    await writeSave(targetSlot, JSON.stringify($state.snapshot(file)), listing);
     await refreshSlots();
     message = `Saved to ${targetSlot}. Load it from the main menu.`;
   }
 
   function exportFile(): void {
-    if (!file) return;
+    if (!file || !applyJson()) return;
     const blob = new Blob([JSON.stringify($state.snapshot(file))], { type: 'application/json' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
     link.download = `juragan-${file.summary.shopName}-day-${file.summary.day}.json`;
     link.click();
-    URL.revokeObjectURL(link.href);
+    // Some browsers read the blob after click() returns.
+    setTimeout(() => URL.revokeObjectURL(link.href));
   }
 
   async function importFile(event: Event): Promise<void> {
     const input = event.currentTarget as HTMLInputElement;
     const picked = input.files?.[0];
-    if (!picked) return;
-    try {
-      open(JSON.parse(await picked.text()) as SaveFile, picked.name);
-    } catch (error) {
-      message = `Invalid file: ${(error as Error).message}`;
-    }
     input.value = '';
+    if (picked) open(await picked.text(), picked.name);
   }
-
-  const asInteger = (event: Event) =>
-    Math.max(0, Math.round(Number((event.currentTarget as HTMLInputElement).value)));
 </script>
 
 <main data-testid="save-editor">
@@ -91,7 +112,8 @@
   </header>
   <p class="hint">
     Edits the stored file directly. Close the game in other tabs first: its autosave can overwrite
-    your changes. Uang keeps the ledger invariant by moving the starting capital.
+    your changes. On save, the starting capital absorbs money edits so the ledger invariant holds;
+    other invariants are not checked.
   </p>
 
   <section class="row">
@@ -109,79 +131,83 @@
 
   {#if message}<p class="message" role="status">{message}</p>{/if}
 
-  {#if file}
-    <section class="grid">
-      <label>
-        Uang
-        <input
-          type="number"
-          value={file.state.money}
-          onchange={(event) => {
-            if (file) setMoney(file, asInteger(event));
-            edited();
-          }}
-        />
-      </label>
-      <label>
-        Reputasi (0-100)
-        <input
-          type="number"
-          min="0"
-          max="100"
-          value={file.state.reputation}
-          onchange={(event) => {
-            if (file) file.state.reputation = Math.min(100, asInteger(event));
-            edited();
-          }}
-        />
-      </label>
-      <label>
-        Omzet kumulatif
-        <input
-          type="number"
-          value={file.state.cumulativeRevenue}
-          onchange={(event) => {
-            if (file) file.state.cumulativeRevenue = asInteger(event);
-            edited();
-          }}
-        />
-      </label>
-    </section>
+  {#if file && outdated}
+    <p class="message">
+      Schema {file.schemaVersion} is older than {SCHEMA_VERSION}: quick edits are off because the
+      game migrates the file on load. Load it in the game and save again first, or edit the JSON.
+    </p>
+  {/if}
 
-    <table>
-      <thead>
-        <tr><th>Product</th><th>Price</th><th>Shelf</th><th>Warehouse</th></tr>
-      </thead>
-      <tbody>
-        {#each file.state.inventory as stock (stock.productId)}
-          <tr>
-            <td>{stock.productId}</td>
-            {#each ['price', 'shelf', 'warehouse'] as const as field (field)}
-              <td>
-                <input
-                  type="number"
-                  min="0"
-                  value={stock[field]}
-                  aria-label={`${stock.productId} ${field}`}
-                  onchange={(event) => {
-                    stock[field] = asInteger(event);
-                    edited();
-                  }}
-                />
-              </td>
-            {/each}
-          </tr>
-        {/each}
-      </tbody>
-    </table>
+  {#if file}
+    <fieldset disabled={outdated}>
+      <section class="grid">
+        <label>
+          Uang
+          <input
+            type="number"
+            value={file.state.money}
+            onchange={(event) => quickEdit(event, (edited, value) => (edited.state.money = value))}
+          />
+        </label>
+        <label>
+          Reputasi (0-100)
+          <input
+            type="number"
+            min="0"
+            max="100"
+            value={file.state.reputation}
+            onchange={(event) =>
+              quickEdit(event, (edited, value) => (edited.state.reputation = Math.min(100, value)))}
+          />
+        </label>
+        <label>
+          Omzet kumulatif
+          <input
+            type="number"
+            value={file.state.cumulativeRevenue}
+            onchange={(event) =>
+              quickEdit(event, (edited, value) => (edited.state.cumulativeRevenue = value))}
+          />
+        </label>
+      </section>
+
+      <table>
+        <thead>
+          <tr><th>Product</th><th>Price</th><th>Shelf</th><th>Warehouse</th></tr>
+        </thead>
+        <tbody>
+          {#each file.state.inventory as stock, index (stock.productId)}
+            <tr>
+              <td>{stock.productId}</td>
+              {#each ['price', 'shelf', 'warehouse'] as const as field (field)}
+                <td>
+                  <input
+                    type="number"
+                    min="0"
+                    value={stock[field]}
+                    aria-label={`${stock.productId} ${field}`}
+                    onchange={(event) =>
+                      quickEdit(event, (edited, value) => {
+                        const target = edited.state.inventory[index];
+                        if (target) target[field] = value;
+                        return target?.[field] ?? value;
+                      })}
+                  />
+                </td>
+              {/each}
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </fieldset>
 
     <label class="json">
       Raw JSON (whole save file)
-      <textarea bind:value={json} spellcheck="false"></textarea>
+      <textarea bind:value={json} oninput={() => (jsonDirty = true)} spellcheck="false"></textarea>
     </label>
 
     <section class="row">
-      <button onclick={applyJson}>Apply JSON</button>
+      <button onclick={() => applyJson() && showJson()} disabled={!jsonDirty}>Apply JSON</button>
       <span class="spacer"></span>
       <select bind:value={targetSlot} aria-label="Target slot">
         {#each SAVE_SLOTS as slot (slot)}
@@ -236,6 +262,14 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
     gap: 8px;
+  }
+
+  fieldset {
+    display: grid;
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    border: 0;
   }
 
   label {
