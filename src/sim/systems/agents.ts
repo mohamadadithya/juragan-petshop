@@ -17,6 +17,7 @@ import { shelfAccess, tileX, tileY } from '../world/layout';
 import { addSatisfaction, checkout, judgeItem, leaveAngry, settleInstantly } from './customers';
 import { employeesOf } from './people';
 import { isRegisterManned } from './staff';
+import { findPath } from '../world/pathfinding';
 import { currentTile, hasArrived, positionOf, standingAt, walk, walkTo } from './walking';
 
 // Customers as walking agents (PLAN section 7).
@@ -93,31 +94,50 @@ function finishBrowsing(state: GameState, customer: Customer, events: SimEvent[]
   customer.joinedQueueAtTick = state.tick;
 }
 
-/** A manned register that is free and nobody walks to; -1 when there is none. */
-function freeRegister(state: GameState): number {
-  return state.layout.registers.findIndex(
-    (_, register) =>
-      isRegisterManned(state, register) &&
-      state.tick >= (state.checkoutFreeAtTick[register] ?? 0) &&
-      !state.customers.some(
-        (customer) =>
-          customer.register === register &&
-          (customer.state === 'QUEUING' || customer.state === 'PAYING'),
-      ),
-  );
+const isPayingAt = (state: GameState, register: number) =>
+  state.customers.some((customer) => customer.state === 'PAYING' && customer.register === register);
+
+/**
+ * The register this customer should walk to, or -1: the manned register nobody else walks to that
+ * is free soonest, provided it is free by the time they get there. Like people stepping up as the
+ * customer ahead finishes, so the register does not stand idle while the next one walks over.
+ */
+function nextRegister(state: GameState, customer: Customer): number {
+  let best = { register: -1, readyAt: Number.POSITIVE_INFINITY };
+  state.layout.registers.forEach(({ service }, register) => {
+    if (!isRegisterManned(state, register)) return;
+    const taken = state.customers.some(
+      (other) => other.state === 'QUEUING' && other.register === register,
+    );
+    const path = findPath(state.layout, currentTile(customer), service);
+    if (taken || !path) return;
+    const arrivesAt = state.tick + (path.length - 1) / config.customers.walkTilesPerTick;
+    const freeAt = itemAt(state.checkoutFreeAtTick, register);
+    if (freeAt > arrivesAt) return;
+    const readyAt = Math.max(arrivesAt, freeAt);
+    if (readyAt < best.readyAt) best = { register, readyAt };
+  });
+  return best.register;
 }
 
-/** Walks to the chosen register and starts paying there, or rejoins the line if it closed. */
-function goToRegister(state: GameState, customer: Customer): void {
-  if (!walkCustomer(state, customer)) return;
+/** Starts paying once the customer stands at their register and the one ahead has paid. */
+function payIfAtRegister(state: GameState, customer: Customer): void {
   const register = customer.register;
-  if (!isRegisterManned(state, register)) {
-    customer.register = -1;
-    return;
-  }
+  if (!hasArrived(customer) || state.tick < itemAt(state.checkoutFreeAtTick, register)) return;
+  if (isPayingAt(state, register)) return;
   customer.state = 'PAYING';
   customer.timer = customer.serviceMinutes;
   state.checkoutFreeAtTick[register] = state.tick + customer.serviceMinutes;
+}
+
+/** One step towards the chosen register, or back into the line (without a step) if it closed. */
+function goToRegister(state: GameState, customer: Customer): void {
+  if (!isRegisterManned(state, customer.register)) {
+    customer.register = -1;
+    return;
+  }
+  walkCustomer(state, customer);
+  payIfAtRegister(state, customer);
 }
 
 /**
@@ -172,13 +192,13 @@ function updateQueue(state: GameState, events: SimEvent[]): void {
     const inSlot = walkCustomer(state, customer) && currentTile(customer) === slot;
     if (inSlot && customer.waitingSinceTick < 0) customer.waitingSinceTick = state.tick;
     if (ranOutOfPatience(state, customer, events)) return;
-    // The first in line goes straight to a free register, even before reaching a slot.
-    if (position !== 0) return;
-    const register = freeRegister(state);
+    // In line order, each customer takes the nearest free register, even before reaching a slot.
+    const register = nextRegister(state, customer);
     if (register < 0) return;
+    // This tick's step is taken: walking on to the register starts next tick.
     customer.register = register;
     walkTo(state.layout, customer, itemAt(registers, register).service);
-    goToRegister(state, customer);
+    payIfAtRegister(state, customer);
   });
 }
 

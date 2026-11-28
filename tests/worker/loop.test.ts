@@ -278,6 +278,15 @@ describe('sim loop', () => {
     expect(releaseState.people).toHaveLength(1);
   });
 
+  it('stops hiring for measurements at the staff limit', () => {
+    const dev = setup({ devTools: true });
+    dev.send(NEW_GAME);
+    dev.send({ type: 'DEV_HIRE_STAFF', count: 20 });
+    dev.send({ type: 'REQUEST_SAVE', slot: 'slot-1' });
+    const { state } = decodeSave(dev.ofType('SAVE_DATA')[0]?.file ?? '');
+    expect(state.people.filter((person) => person.role !== 'owner')).toHaveLength(10);
+  });
+
   it('describes hovered staff with their role and task', () => {
     const world = setup({ devTools: true });
     world.send(NEW_GAME);

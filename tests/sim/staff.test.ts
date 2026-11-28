@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyCommands, createGame, createUiSnapshot, step, type GameState } from '@/sim';
 import { config } from '@/sim/config';
+import { intInRange } from '@/sim/core/rng';
 import { TICKS_PER_DAY } from '@/sim/core/time';
 import type { Employee, StaffRole } from '@/sim/core/types';
 import { spawnCustomer } from '@/sim/systems/agents';
@@ -281,7 +282,8 @@ describe('energy and breaks', () => {
 });
 
 describe('cashiers', () => {
-  /** Mean number of customers waiting in line per tick on a busy morning, agents mode. */
+  /** Mean number of customers waiting in line per tick on a busy morning, agents mode, with
+   *  service times from config like real customers. */
   function meanLine(withCashier: boolean): number {
     const state = createGame({ seed: 11, ownerName: 'Budi', shopName: 'Toko' });
     if (withCashier) hire(state, 'cashier');
@@ -294,7 +296,7 @@ describe('cashiers', () => {
           wishlist: [state.tick % 5],
           sensitivity: 1.5,
           patience: 8,
-          serviceMinutes: 1 + (state.tick % 2),
+          serviceMinutes: intInRange(state.rng.customers, config.customers.serviceMinutes),
         });
       }
       step(state, []);

@@ -5,7 +5,7 @@ import { itemAt } from './core/array';
 import { dayOf, dayOfWeek, hourOf, isClosed, TICKS_PER_HOUR } from './core/time';
 import type { Candidate, Employee, GameState, StaffRole, StaffState } from './core/types';
 import { maxOrderPacks, packCost, pendingQuantity } from './systems/inventory';
-import { employeesOf } from './systems/people';
+import { employeesOf, PERSON_NAME_LENGTH } from './systems/people';
 
 // The small, UI-ready view of GameState sent to the main thread at most 4 times per second.
 
@@ -62,10 +62,14 @@ export interface UiSnapshot {
   reputation: number;
   shelfCapacity: number;
   warehouseCapacity: number;
+  /** Below this share of shelf capacity a stocker refills the shelf. */
+  restockBelowShare: number;
   products: ProductSnapshot[];
   staff: StaffSnapshot[];
   candidates: Candidate[];
   maxStaff: number;
+  staffEnergy: { full: number; breakBelow: number; backAt: number };
+  personNameLength: { min: number; max: number };
   today: {
     revenue: number;
     customersArrived: number;
@@ -112,6 +116,7 @@ export function createUiSnapshot(state: GameState): UiSnapshot {
     reputation: state.reputation,
     shelfCapacity: config.shelfCapacity,
     warehouseCapacity: config.warehouseCapacity,
+    restockBelowShare: config.staff.restockBelowShare,
     products: products.map((product, index) => ({
       productId: product.id,
       shelf: itemAt(state.inventory, index).shelf,
@@ -128,6 +133,12 @@ export function createUiSnapshot(state: GameState): UiSnapshot {
     staff: employeesOf(state).map((employee) => staffSnapshot(state, employee)),
     candidates: state.candidates.map((candidate) => ({ ...candidate })),
     maxStaff: config.staff.maxStaff,
+    staffEnergy: {
+      full: config.staff.energy.full,
+      breakBelow: config.staff.energy.breakBelow,
+      backAt: config.staff.energy.backAt,
+    },
+    personNameLength: PERSON_NAME_LENGTH,
     today: {
       revenue: today.revenue,
       customersArrived: today.customersArrived,

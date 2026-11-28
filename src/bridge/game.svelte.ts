@@ -91,6 +91,8 @@ class GameStore {
   #lastFrame: ArrayBuffer | null = null;
   #worldInsets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
   #hoverRequest: { agentId: number; x: number; y: number; requestedAt: number } | null = null;
+  /** The end-of-day autosave, until it is written (see SAVE_DATA). */
+  #pendingAutosave: Extract<WorkerToMainMessage, { type: 'SAVE_DATA' }> | null = null;
 
   #send: SimWorker['send'] = (message) => {
     if (!this.#worker) {
@@ -98,9 +100,12 @@ class GameStore {
       this.#worker.onMessage(this.#receive);
       this.#worker.onError(this.#workerFailed);
       // PLAN section 7: a hidden tab switches the worker to the aggregate model.
-      document.addEventListener('visibilitychange', () =>
-        this.#send({ type: 'VISIBILITY', visible: document.visibilityState === 'visible' }),
-      );
+      document.addEventListener('visibilitychange', () => {
+        const visible = document.visibilityState === 'visible';
+        // The tab may be closing: do not leave the end-of-day autosave unwritten.
+        if (!visible) this.#flushAutosave();
+        this.#send({ type: 'VISIBILITY', visible });
+      });
     }
     this.#worker.send(message);
   };
@@ -141,7 +146,8 @@ class GameStore {
         // The end-of-day autosave arrives with the daily report: the worker already froze its
         // contents, so writing it can wait until the report is on screen.
         if (message.slot === 'autosave') {
-          whenIdle(() => this.#store(message), AUTOSAVE_IDLE_TIMEOUT_MS);
+          this.#pendingAutosave = message;
+          whenIdle(this.#flushAutosave, AUTOSAVE_IDLE_TIMEOUT_MS);
           return;
         }
         this.#store(message);
@@ -164,6 +170,14 @@ class GameStore {
         return;
       }
     }
+  };
+
+  /** Writes the end-of-day autosave if it is still waiting for idle time. */
+  #flushAutosave = () => {
+    const pending = this.#pendingAutosave;
+    if (!pending) return;
+    this.#pendingAutosave = null;
+    this.#store(pending);
   };
 
   #store({ slot, file, listing }: Extract<WorkerToMainMessage, { type: 'SAVE_DATA' }>) {
@@ -297,6 +311,8 @@ class GameStore {
   };
 
   quitToMenu = () => {
+    // The menu lists and loads saves: the autosave must be written first.
+    this.#flushAutosave();
     this.#send({ type: 'SET_SPEED', speed: 0 });
     this.screen = 'menu';
     this.report = null;

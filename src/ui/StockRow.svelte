@@ -8,7 +8,13 @@
     product,
     shelfCapacity,
     warehouseCapacity,
-  }: { product: ProductSnapshot; shelfCapacity: number; warehouseCapacity: number } = $props();
+    restockBelowShare,
+  }: {
+    product: ProductSnapshot;
+    shelfCapacity: number;
+    warehouseCapacity: number;
+    restockBelowShare: number;
+  } = $props();
 
   const name = $derived(id.products[product.productId]);
   // Each snapshot brings a new `product` object; deriving the number first means the draft
@@ -41,7 +47,8 @@
         · <span class="incoming">{id.stock.incoming(product.pending)}</span>
       {/if}
     </span>
-    <meter min="0" max={shelfCapacity} low={shelfCapacity * 0.3} value={product.shelf}></meter>
+    <meter min="0" max={shelfCapacity} low={shelfCapacity * restockBelowShare} value={product.shelf}
+    ></meter>
   </div>
 
   <form class="price" onsubmit={submitPrice}>

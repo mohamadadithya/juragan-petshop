@@ -6,7 +6,7 @@
 
   let { snapshot }: { snapshot: UiSnapshot } = $props();
 
-  const ROLES: readonly StaffRole[] = ['cashier', 'stocker'];
+  const ROLES = Object.keys(id.staff.roles) as StaffRole[];
   const full = $derived(snapshot.staff.length >= snapshot.maxStaff);
 </script>
 
@@ -21,7 +21,12 @@
   {:else}
     <ul>
       {#each snapshot.staff as member (member.id)}
-        <StaffRow {member} shopOpen={snapshot.phase === 'open'} />
+        <StaffRow
+          {member}
+          shopOpen={snapshot.phase === 'open'}
+          energy={snapshot.staffEnergy}
+          nameLength={snapshot.personNameLength}
+        />
       {/each}
     </ul>
   {/if}

@@ -238,7 +238,7 @@ Arahkan kursor ke seseorang untuk melihat nama dan apa yang sedang ia lakukan.
   - Kini slot tunggu hanya bergeser saat kasir mulai atau berhenti bertugas, dan pembeli terdepan langsung ke kasir yang kosong.
 - **Waktu layanan kasir 1–2 menit menjadi 2–4 menit (disetujui):**
   - Antrean baru lebih efisien, karena pembeli tidak lagi berjalan melewati kasir lalu berbalik. Akibatnya yang pergi kesal turun ke 2,5% dan keluar dari pita 5–15%.
-  - Dengan 2–4 menit hasilnya 7,4%, dan merekrut kasir kedua kembali bermakna.
+  - Dengan 2–4 menit hasilnya 7,4% (lihat perbaikan code review di bawah: angka akhirnya 8,8%), dan merekrut kasir kedua kembali bermakna.
   - Kesabaran tetap dihitung sampai pembeli benar-benar mulai membayar (PLAN §7), juga di langkah terakhir menuju kasir.
 - **Waktu mengisi rak 2 menjadi 1 menit:** dengan 2 menit, rak mainan (dinding kiri, terjauh dari gudang) butuh 16 menit bagi petugas stok paling lambat. Dengan 1 menit, semua rak ≤ 15 menit.
 - **Long task saat tutup toko:** uji 5 menit di 4x sempat mencatat 3–8 long task (51–345 ms), hampir semuanya saat tutup atau buka hari. Kode Fase 3 di hari yang sama juga mencatat 1, jadi angka 0 di Fase 3 ternyata tidak stabil.
@@ -253,7 +253,16 @@ Arahkan kursor ke seseorang untuk melihat nama dan apa yang sedang ia lakukan.
 
 - **Job tidak menunggu > 60 menit selama ada karyawan cocok yang `IDLE`:** test properti 1.000 run (mencampur rekrut, pecat, dan rename) memeriksa aturan yang lebih ketat, yaitu setelah setiap tick tidak ada job yang menunggu bila ada karyawan cocok yang `IDLE`.
 - **Rak < 30% penuh lagi ≤ 15 menit:** test untuk kelima rak, dengan petugas stok paling lambat (1,0 petak/menit) yang menunggu di gudang. Hasilnya 7–15 menit.
-- **Antrean turun ≥ 40% dengan kasir kedua:** skenario ramai (pembeli tiap 3 menit, seed 11), rata-rata 7,85 → 3,72 (−53%).
+- **Antrean turun ≥ 40% dengan kasir kedua:** skenario ramai (pembeli tiap 3 menit, waktu layanan dari config, seed 11), rata-rata 6,96 → 3,27 (−53%).
 - **Invarian nama:** fast-check 1.000 run mencampur rekrut, pecat, dan rename; nama unik dan tidak kosong, juga terhadap pelamar. Seed sama menghasilkan pelamar yang sama (test).
 - **Anggaran performa dengan 10 karyawan + 50 pembeli:** lihat `docs/perf.md`.
-- **`pnpm balance`:** semua pita lulus. Wajar kembali ke modal di hari 7 dan tidak ada yang bangkrut. Pasif bangkrut di hari 17, Serakah di hari 25. Pergi kesal 7,4%, dan Murah < Wajar.
+- **`pnpm balance`:** semua pita lulus. Wajar kembali ke modal di hari 7 dan tidak ada yang bangkrut. Pasif bangkrut di hari 17, Serakah di hari 25. Pergi kesal 8,8%, dan Murah < Wajar. Selisih omzet agen vs agregat ≤ 4,9% (seed 1–5).
+- Code review PR #9 (`/code-review high`) menemukan 6 masalah. Semuanya valid dan sudah diperbaiki; untuk sim, test ditulis lebih dulu:
+  - **Migrasi save versi 3 menghilangkan barang.** Barang di keranjang pembeli yang dihapus saat migrasi kini dikembalikan ke rak.
+  - **Pembeli melangkah dua kali dalam satu tick** saat mendapat kasir. Kini paling banyak satu langkah per tick (ada test-nya).
+    - Bug ini ikut mendongkrak hasil DoD antrean. Tanpanya, kasir kedua hanya memangkas antrean 32%: kasir menganggur selama pembeli berikutnya baru mulai berjalan.
+    - Perbaikannya, setiap pembeli di antrean (sesuai urutan) menuju kasir yang paling cepat bisa melayaninya, dan sudah maju saat pembeli di depannya hampir selesai. Hasilnya −53% dengan waktu layanan dari config (test sebelumnya masih memakai 1–2 menit), pergi kesal 8,8%, selisih agen vs agregat ≤ 4,9%.
+  - **`DEV_HIRE_STAFF` bisa berputar tanpa henti** bila jumlahnya melebihi batas karyawan. Kini berhenti saat rekrutan ditolak.
+  - **Angka sim ditulis ulang di UI** (meter energi, panjang nama, daftar peran, dan batas 30% di meter rak). Kini dikirim lewat snapshot atau diambil dari i18n.
+  - **Label "Menuju tugas" dan "Istirahat" tertulis dua kali** di `id.ts`. Kini satu sumber.
+  - **Autosave yang ditunda bisa tertinggal** bila pemain langsung ke menu atau menutup tab. Kini langsung ditulis saat ke menu atau saat tab disembunyikan.

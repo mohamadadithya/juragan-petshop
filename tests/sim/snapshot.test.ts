@@ -25,6 +25,9 @@ describe('createUiSnapshot', () => {
       warehouseCapacity: config.warehouseCapacity,
       staff: [],
       maxStaff: config.staff.maxStaff,
+      restockBelowShare: config.staff.restockBelowShare,
+      staffEnergy: { full: 100, breakBelow: 20, backAt: 80 },
+      personNameLength: { min: 2, max: 24 },
       today: { revenue: 0, customersArrived: 0, customersBought: 0, customersLeftAngry: 0 },
     });
     expect(snapshot.products.find((product) => product.productId === 'pet-toy')).toEqual({

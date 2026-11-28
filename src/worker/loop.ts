@@ -173,6 +173,8 @@ export function createSimLoop({ post, now, wallClock, devTools }: SimLoopOptions
       const [candidate] = game.candidates;
       if (!candidate) return;
       apply(game, { type: 'HIRE_STAFF', candidateId: candidate.id });
+      // A rejected hire (e.g. the staff limit) leaves the candidate first in line: stop there.
+      if (game.candidates[0] === candidate) return;
     }
   }
 

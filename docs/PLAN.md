@@ -343,7 +343,7 @@ Dua jalur keluar tanpa transaksi (pergi tanpa beli dan pergi kesal) adalah sinya
 2. `BROWSING`: berdiri di rak 2–5 menit game, lalu memutuskan beli memakai rumus peluang di bagian 6. Rak kosong dicatat sebagai kekecewaan, lalu lanjut ke rak berikutnya.
 3. Setelah semua rak dikunjungi: bila tidak membawa barang → `LEAVING_EMPTY_HANDED`; bila membawa → `QUEUING`.
 4. `QUEUING`: menunggu di slot antrean. Bila waktu tunggu melewati kesabaran → `LEAVING_ANGRY` (barang dikembalikan, kepuasan 0).
-5. `PAYING`: dilayani kasir selama 2–4 menit game (dinaikkan dari 1–2 di Fase 4, setelah antrean dua kasir membuat pembeli terdepan langsung ke kasir yang kosong; pita "pergi kesal" kembali ke 7,4%), transaksi dicatat ke ledger.
+5. `PAYING`: dilayani kasir selama 2–4 menit game (dinaikkan dari 1–2 di Fase 4), transaksi dicatat ke ledger. Sejak Fase 4, setiap pembeli di antrean, sesuai urutan, berjalan ke kasir yang paling cepat bisa melayaninya, dan sudah melangkah maju saat pembeli di depannya hampir selesai membayar, supaya kasir tidak menganggur selama ia berjalan.
 6. `LEAVING`: berjalan ke pintu lalu dihapus dari state.
 
 **Karyawan dan job system (Fase 4)**

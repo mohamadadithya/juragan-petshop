@@ -1,11 +1,21 @@
 <script lang="ts">
   import { game } from '../bridge/game.svelte';
   import { id } from '../i18n/id';
-  import type { StaffSnapshot } from '../sim';
+  import type { StaffSnapshot, UiSnapshot } from '../sim';
   import { formatRupiah } from './format';
   import { staffActivity } from './staffActivity';
 
-  let { member, shopOpen }: { member: StaffSnapshot; shopOpen: boolean } = $props();
+  let {
+    member,
+    shopOpen,
+    energy,
+    nameLength,
+  }: {
+    member: StaffSnapshot;
+    shopOpen: boolean;
+    energy: UiSnapshot['staffEnergy'];
+    nameLength: UiSnapshot['personNameLength'];
+  } = $props();
 
   let renaming = $state(false);
   let nameDraft = $state('');
@@ -34,8 +44,8 @@
     <form class="rename" onsubmit={submitName}>
       <input
         bind:value={nameDraft}
-        minlength="2"
-        maxlength="24"
+        minlength={nameLength.min}
+        maxlength={nameLength.max}
         required
         aria-label={id.staff.renameLabel(member.name)}
       />
@@ -56,7 +66,14 @@
   <span class="activity">{staffActivity(member.state, member.task)}</span>
   <label class="energy">
     <span class="muted">{id.staff.energy}</span>
-    <meter min="0" max="100" low="20" high="80" optimum="100" value={member.energy}></meter>
+    <meter
+      min="0"
+      max={energy.full}
+      low={energy.breakBelow}
+      high={energy.backAt}
+      optimum={energy.full}
+      value={member.energy}
+    ></meter>
     <span class="number">{member.energy}</span>
   </label>
 

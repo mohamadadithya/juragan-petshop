@@ -9,6 +9,14 @@ import type {
 import type { SaveSlot, Speed } from '../worker/protocol';
 
 // All player-facing text lives here (PLAN section 2).
+
+const staffStates = {
+  IDLE: 'Menunggu tugas',
+  MOVING: 'Menuju tugas',
+  WORKING: 'Bekerja',
+  BREAK: 'Istirahat',
+} satisfies Record<StaffState, string>;
+
 export const id = {
   appTitle: 'Juragan Petshop',
   tagline: 'Bangun petshop dari kios kecil jadi usaha besar.',
@@ -102,12 +110,7 @@ export const id = {
     speed: (tilesPerMinute: number) =>
       `Langkah ${tilesPerMinute.toLocaleString('id-ID', { maximumFractionDigits: 2 })} petak/menit`,
     energy: 'Energi',
-    states: {
-      IDLE: 'Menunggu tugas',
-      MOVING: 'Menuju tugas',
-      WORKING: 'Bekerja',
-      BREAK: 'Istirahat',
-    } satisfies Record<StaffState, string>,
+    states: staffStates,
     restocking: (product: string) => `Mengisi rak ${product}`,
     serving: (register: number) => `Menjaga kasir ${register + 1}`,
     rename: 'Ganti nama',
@@ -213,8 +216,8 @@ export const id = {
       LEAVING: 'Pulang dengan belanjaan',
       LEAVING_EMPTY_HANDED: 'Pulang tanpa belanja',
       LEAVING_ANGRY: 'Pergi kesal',
-      MOVING: 'Menuju tugas',
-      BREAK: 'Istirahat',
+      MOVING: staffStates.MOVING,
+      BREAK: staffStates.BREAK,
     } satisfies Record<RenderAgent['state'], string>,
   },
 

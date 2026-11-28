@@ -14,6 +14,7 @@
         {product}
         shelfCapacity={snapshot.shelfCapacity}
         warehouseCapacity={snapshot.warehouseCapacity}
+        restockBelowShare={snapshot.restockBelowShare}
       />
     {/each}
   </ul>

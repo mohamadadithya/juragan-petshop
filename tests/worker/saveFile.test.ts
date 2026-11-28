@@ -77,7 +77,8 @@ describe('save files', () => {
         expect(warehouse).toBeDefined();
         return stock;
       }),
-      customers: [{ id: 99 }],
+      // A customer still in the shop: their basket items were already taken off the shelf.
+      customers: [{ id: 99, basket: [0, 0, 2] }],
     };
 
     const file = decodeSave(JSON.stringify(v3));
@@ -90,6 +91,11 @@ describe('save files', () => {
       checkoutFreeAtTick: [state.tick + 3, state.tick + 3],
     });
     expect(file.state.inventory.every((stock) => stock.warehouse === 0)).toBe(true);
+    // Dropped customers put their baskets back, so no stock disappears.
+    const returned = [2, 0, 1, 0, 0];
+    expect(file.state.inventory.map((stock) => stock.shelf)).toEqual(
+      state.inventory.map((stock, index) => stock.shelf + (returned[index] ?? 0)),
+    );
     expect(file.state.candidates).toHaveLength(6);
     expect(file.state.money).toBe(state.money);
     for (let tick = 0; tick < TICKS_PER_DAY; tick++) step(file.state, []);

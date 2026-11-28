@@ -46,7 +46,18 @@ const MIGRATIONS: Record<number, (save: VersionedSave) => VersionedSave> = {
     const { cashierFreeAtTick, ...state } = save.state;
     const layout = parseLayout(STARTING_MAP);
     const freeAt = typeof cashierFreeAtTick === 'number' ? cashierFreeAtTick : save.tick;
-    const inventory = Array.isArray(state.inventory) ? state.inventory : [];
+    // Customers still in the shop are dropped: their basket items go back on the shelf.
+    const inventory: Record<string, unknown>[] = Array.isArray(state.inventory)
+      ? state.inventory.map((stock: Record<string, unknown>) => ({ ...stock }))
+      : [];
+    const customers: { basket?: unknown }[] = Array.isArray(state.customers) ? state.customers : [];
+    for (const { basket } of customers) {
+      if (!Array.isArray(basket)) continue;
+      for (const index of basket) {
+        const stock = inventory[index];
+        if (stock && typeof stock.shelf === 'number') stock.shelf += 1;
+      }
+    }
     const today = typeof state.today === 'object' && state.today !== null ? state.today : {};
     const migrated = {
       ...state,
@@ -54,7 +65,7 @@ const MIGRATIONS: Record<number, (save: VersionedSave) => VersionedSave> = {
       nextPersonNumber: 2,
       jobs: [],
       nextJobId: 1,
-      inventory: inventory.map((stock: Record<string, unknown>) => ({ ...stock, warehouse: 0 })),
+      inventory: inventory.map((stock) => ({ ...stock, warehouse: 0 })),
       checkoutFreeAtTick: layout.registers.map(() => freeAt),
       layout,
       customers: [],
