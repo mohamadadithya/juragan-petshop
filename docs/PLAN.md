@@ -503,6 +503,7 @@ Dikirim dalam 7 PR berurutan, masing-masing di-review dan di-merge: (1) progresi
 - [ ] Sistem unlock sesuai tabel progresi (bagian 6), dengan renovasi berbayar + layar milestone.
 - [ ] Edit layout: tambah dan pindah rak di grid, dengan validasi jalur pintu–kasir tetap ada.
 - [ ] Grooming + groomer; penitipan + perawat + skor kesejahteraan; Klinik minimal (dokter hewan sewaan, vaksin).
+- [ ] Hewan aktif yang terikat gameplay: agen kucing dan anjing dengan sprite sendiri. Pelanggan grooming datang membawa hewannya, hewan titipan bergerak di kandang sesuai kebutuhannya, dan sebagian pembeli biasa menuntun anjing saat belanja (PR grooming dan penitipan).
 - [ ] Pelanggan tetap: promosi dari pembeli biasa, kunjungan rutin, loyalitas, panel "Pelanggan tetap", penanda di atas kepala.
 - [ ] Event: Lebaran, musim hujan, kenaikan harga supplier, pesaing.
 - [ ] Bursa karyawan: lowongan per saluran, profil kandidat (deskripsi, atribut, pengalaman, kelebihan, kekurangan, gaji), cek referensi, dan layar "Cari karyawan" dengan saring dan urut (bagian 6).
@@ -544,6 +545,7 @@ DoD:
 - [ ] Pengaturan: volume, kecepatan default, reduced motion.
 - [ ] Aksesibilitas: semua panel bisa dioperasikan dengan keyboard; kontras teks UI memenuhi WCAG AA.
 - [ ] Polish art isometrik: animasi langkah, dekorasi toko, lingkungan di luar kios (jalan, trotoar, pepohonan).
+- [ ] Hewan dekorasi tanpa efek ekonomi: kucing maskot yang tidur di dekat kasir dan berkeliaran saat sepi, kucing liar dan anjing tetangga di trotoar. Kalau maskot diberi efek (mis. kepuasan pembeli), ia pindah ke Fase 5 bersama pita balancing-nya.
 - [ ] Suara (opsional).
 - [ ] Hilangkan 2 long task > 50 ms saat toko tutup dengan throttle CPU 4× (render kartu laporan + layout ulang; sisa dari Fase 2 dan 3, lihat `docs/perf.md`).
 - [ ] README: GIF demo, diagram arsitektur, tabel angka dari `docs/perf.md`, cara menjalankan.

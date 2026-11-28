@@ -110,6 +110,8 @@ export interface WorldRenderer {
   onTileClick(listener: (tile: number) => void): void;
   /** Shows a short text (e.g. the income of a sale) rising above someone's head. */
   showFloatingText(agentId: number, text: string): void;
+  /** The product art from the shelves as image data URLs, for the stock panel. */
+  productIcons(): Promise<Record<ProductId, string>>;
   destroy(): void;
 }
 
@@ -511,6 +513,15 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
         { tick, agents: new Map(agents.map((agent) => [agent.id, agent])) },
         performance.now(),
       );
+    },
+    async productIcons() {
+      const entries = await Promise.all(
+        Object.entries(textures.products).map(
+          async ([productId, texture]) =>
+            [productId, await app.renderer.extract.base64(texture)] as const,
+        ),
+      );
+      return Object.fromEntries(entries) as Record<ProductId, string>;
     },
     showFloatingText(agentId, text) {
       const sprite = sprites.get(agentId);
