@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { config } from '@sim/config';
-import { step, type SimEvent } from '@sim';
-import { dayOf, TICKS_PER_DAY } from '@sim/core/time';
-import { endDay } from '@sim/systems/economy';
-import { applyDailyReputation } from '@sim/systems/reputation';
+import { config } from '@/sim/config';
+import { step, type SimEvent } from '@/sim';
+import { dayOf, TICKS_PER_DAY } from '@/sim/core/time';
+import { endDay } from '@/sim/systems/economy';
+import { applyDailyReputation } from '@/sim/systems/reputation';
 import { newGame } from './helpers';
 
 describe('endDay', () => {

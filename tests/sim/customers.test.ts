@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { config } from '@sim/config';
-import type { GameState, SimEvent } from '@sim';
-import { products } from '@sim/content/products';
-import { TICKS_PER_DAY, TICKS_PER_HOUR } from '@sim/core/time';
-import { buyChance, simulateHour } from '@sim/systems/customers';
+import { config } from '@/sim/config';
+import type { GameState, SimEvent } from '@/sim';
+import { products } from '@/sim/content/products';
+import { TICKS_PER_DAY, TICKS_PER_HOUR } from '@/sim/core/time';
+import { buyChance, simulateHour } from '@/sim/systems/customers';
 import { fillShelves, newGame } from './helpers';
 
 function simulateDay(state: GameState): SimEvent[] {

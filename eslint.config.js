@@ -27,9 +27,7 @@ export default defineConfig(
       'no-restricted-imports': [
         'error',
         {
-          patterns: [
-            { group: ['**/src/sim', '**/src/sim/**'], message: 'Import sim code via @sim/*.' },
-          ],
+          patterns: [{ group: ['**/src', '**/src/**'], message: 'Import source code via @/*.' }],
         },
       ],
     },
@@ -74,8 +72,15 @@ export default defineConfig(
     },
   },
   {
-    // PLAN section 5: bridge, render and ui may only use sim types.
-    files: ['src/bridge/**', 'src/render/**', 'src/ui/**'],
+    // PLAN section 5: main-thread code may only use sim types; sim runs in the worker.
+    files: [
+      'src/bridge/**',
+      'src/render/**',
+      'src/ui/**',
+      'src/persistence/**',
+      'src/dev/**',
+      'src/i18n/**',
+    ],
     rules: {
       '@typescript-eslint/no-restricted-imports': [
         'error',

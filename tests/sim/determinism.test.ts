@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { hashState } from '@sim';
+import { hashState } from '@/sim';
 import { bots } from '../balance/bots';
 import { runGame } from '../balance/run';
 

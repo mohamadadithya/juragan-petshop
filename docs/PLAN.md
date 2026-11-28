@@ -218,7 +218,7 @@ MVP berisi satu kios, lima produk, pembeli, harga, stok, dan laporan harian. Sem
 | Pakan anjing kering 1 kg | 35.000 | 48.000 | 15 | 10 |
 | Mainan hewan | 15.000 | 25.000 | 10 | 10 |
 
-- Pesanan ke supplier datang besok pagi (lead time 1 hari), jadi keputusan stok harus direncanakan.
+- Pesanan ke supplier datang besok pagi (lead time 1 hari), jadi keputusan stok harus direncanakan. Pesanan yang dibuat saat toko tutup (layar laporan harian) tiba saat toko buka berikutnya; awal permainan dihitung sudah buka, jadi hari 1 tetap tanpa stok.
 - Kapasitas rak MVP: 50 unit per produk (dinaikkan dari 20 di Fase 1: rak 20 selalu kosong sehingga reputasi bot Wajar jatuh ke ±1 di hari 60); kelebihan masuk gudang (gudang aktif mulai Fase 4, sebelumnya pesanan dibatasi kapasitas rak).
 
 **Model pembeli**
@@ -369,12 +369,12 @@ DoD:
 
 ### Fase 2 — Worker + UI ekonomi, sudah bisa dimainkan (±2 minggu)
 
-- [ ] `sim.worker.ts`: loop akumulator, kecepatan pause/1x/2x/4x, kirim `UI_SNAPSHOT`, `EVENTS`, `DAY_REPORT`.
-- [ ] `bridge`: klien worker + state rune Svelte.
-- [ ] Layar game baru: input nama pemilik dan nama toko dengan validasi; keduanya tampil di HUD, laporan harian, dan slot save.
-- [ ] UI: HUD (nama toko, uang, jam, hari, reputasi, kontrol kecepatan), panel stok dan harga, pesan ke supplier, dialog laporan harian, toast event.
-- [ ] Save/load: autosave tiap akhir hari, 3 slot manual, `schemaVersion` + migrasi.
-- [ ] Overlay dev; semua teks dari `i18n/id.ts`.
+- [x] `sim.worker.ts`: loop akumulator, kecepatan pause/1x/2x/4x, kirim `UI_SNAPSHOT`, `EVENTS`, `DAY_REPORT`.
+- [x] `bridge`: klien worker + state rune Svelte.
+- [x] Layar game baru: input nama pemilik dan nama toko dengan validasi; keduanya tampil di HUD, laporan harian, dan slot save.
+- [x] UI: HUD (nama toko, uang, jam, hari, reputasi, kontrol kecepatan), panel stok dan harga, pesan ke supplier, dialog laporan harian, toast event.
+- [x] Save/load: autosave tiap akhir hari, 3 slot manual, `schemaVersion` + migrasi.
+- [x] Overlay dev; semua teks dari `i18n/id.ts`.
 
 DoD:
 

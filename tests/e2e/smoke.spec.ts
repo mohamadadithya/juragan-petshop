@@ -1,6 +1,111 @@
 import { expect, test } from '@playwright/test';
 
-test('page shows PONG from the worker', async ({ page }) => {
+// PLAN Phase 2 DoD: start a game, buy stock, run 1 day at 4x, the daily report appears.
+test('plays the first day and shows the daily report', async ({ page }) => {
+  test.setTimeout(60_000);
   await page.goto('./');
-  await expect(page.getByTestId('worker-status')).toHaveText('PONG dari worker');
+
+  await page.getByLabel('Nama pemilik').fill('Budi');
+  await page.getByLabel('Nama toko').fill('Toko Budi');
+  await page.getByRole('button', { name: 'Buka toko' }).click();
+  await expect(page.getByRole('heading', { name: 'Toko Budi' })).toBeVisible();
+
+  const catFood = page.getByTestId('stock-cat-dry-food-1kg');
+  await catFood.getByRole('button', { name: /^Pesan/ }).click();
+  await expect(catFood).toContainText('+10 tiba pagi');
+
+  await page.getByRole('button', { name: '4x' }).click();
+  const report = page.getByTestId('day-report');
+  await expect(report).toBeVisible({ timeout: 30_000 });
+  await expect(report).toContainText('Laporan hari 1');
+
+  await report.getByRole('button', { name: 'Buka toko hari 2' }).click();
+  await expect(catFood).not.toContainText('tiba pagi');
+});
+
+test('rejects names that are too short', async ({ page }) => {
+  await page.goto('./');
+  await page.getByLabel('Nama pemilik').fill('B');
+  await page.getByLabel('Nama toko').fill('Toko Budi');
+  await page.getByRole('button', { name: 'Buka toko' }).click();
+  await expect(page.getByRole('alert')).toHaveText('Nama pemilik harus 2–24 karakter.');
+});
+
+test('saves to a slot and loads it back from the menu', async ({ page }) => {
+  await page.goto('./');
+  await page.getByLabel('Nama pemilik').fill('Sari');
+  await page.getByLabel('Nama toko').fill('Toko Sari');
+  await page.getByRole('button', { name: 'Buka toko' }).click();
+  await page
+    .getByTestId('stock-pet-toy')
+    .getByRole('button', { name: /^Pesan/ })
+    .click();
+  // Snapshots arrive at most every 250 ms: wait for the order to show before reading money.
+  await expect(page.getByTestId('stock-pet-toy')).toContainText('+10 tiba pagi');
+  const money = await page.getByTestId('money').textContent();
+
+  await page.getByRole('button', { name: 'Simpan' }).click();
+  await page.getByRole('button', { name: /^Slot 1/ }).click();
+  await expect(page.getByText('Tersimpan di Slot 1')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Menu' }).click();
+  const slot = page.getByRole('listitem').filter({ hasText: 'Slot 1' });
+  await expect(slot).toContainText('Toko Sari');
+  await slot.getByRole('button', { name: 'Muat' }).click();
+
+  await expect(page.getByRole('heading', { name: 'Toko Sari' })).toBeVisible();
+  await expect(page.getByTestId('money')).toHaveText(money ?? '');
+  await expect(page.getByTestId('stock-pet-toy')).toContainText('+10 tiba pagi');
+});
+
+test('changes a sell price while the day is running', async ({ page }) => {
+  await page.goto('./');
+  await page.getByLabel('Nama pemilik').fill('Budi');
+  await page.getByLabel('Nama toko').fill('Toko Budi');
+  await page.getByRole('button', { name: 'Buka toko' }).click();
+  await page.getByRole('button', { name: '4x' }).click();
+
+  const toy = page.getByTestId('stock-pet-toy');
+  const price = toy.getByLabel('Harga jual Mainan hewan');
+  await price.fill('30000');
+  // Several snapshots arrive meanwhile; the typed value must survive them.
+  await page.waitForTimeout(1000);
+  await expect(price).toHaveValue('30000');
+  await toy.getByRole('button', { name: 'Ubah' }).click();
+  await expect(toy).toContainText('untung Rp 15.000/unit');
+});
+
+test('tells the player when a save cannot be loaded', async ({ page }) => {
+  await page.goto('./');
+  // A save whose state is broken, e.g. written by an older development build.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open('keyval-store');
+        open.onupgradeneeded = () => open.result.createObjectStore('keyval');
+        open.onsuccess = () => {
+          const store = open.result.transaction('keyval', 'readwrite').objectStore('keyval');
+          const summary = {
+            savedAt: 1,
+            shopName: 'Toko Rusak',
+            ownerName: 'Budi',
+            day: 3,
+            money: 1,
+          };
+          store.put(summary, 'save-summary:slot-1');
+          store.put(
+            JSON.stringify({ schemaVersion: 1, savedAt: 1, seed: 1, tick: 1, summary, state: {} }),
+            'save:slot-1',
+          );
+          store.transaction.oncomplete = () => resolve();
+          store.transaction.onerror = () => reject(store.transaction.error);
+        };
+      }),
+  );
+  await page.reload();
+  const slot = page.getByRole('listitem').filter({ hasText: 'Slot 1' });
+  await expect(slot).toContainText('Toko Rusak');
+  await slot.getByRole('button', { name: 'Muat' }).click();
+  await expect(page.getByText('Save tidak bisa dimuat')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Juragan Petshop' })).toBeVisible();
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { config } from '@sim/config';
-import { dayOf, hourOf, isWeekend, TICKS_PER_DAY } from '@sim/core/time';
+import { config } from '@/sim/config';
+import { dayOf, hourOf, isWeekend, TICKS_PER_DAY } from '@/sim/core/time';
 
 describe('time', () => {
   it('has one tick per open minute', () => {

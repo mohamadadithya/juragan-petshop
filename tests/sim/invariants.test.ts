@@ -1,8 +1,8 @@
 import fc from 'fast-check';
 import { expect, it } from 'vitest';
-import { createGame, hashState, step, type Command, type GameState } from '@sim';
-import { products } from '@sim/content/products';
-import { TICKS_PER_DAY, TICKS_PER_HOUR } from '@sim/core/time';
+import { createGame, hashState, step, type Command, type GameState } from '@/sim';
+import { products } from '@/sim/content/products';
+import { TICKS_PER_DAY, TICKS_PER_HOUR } from '@/sim/core/time';
 
 const DAYS = 2;
 

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { createGame, step } from '@sim';
-import { config } from '@sim/config';
-import { products } from '@sim/content/products';
-import { TICKS_PER_DAY } from '@sim/core/time';
-import { deliverOrders } from '@sim/systems/inventory';
+import { createGame, step, validateNewGame } from '@/sim';
+import { config } from '@/sim/config';
+import { products } from '@/sim/content/products';
+import { TICKS_PER_DAY } from '@/sim/core/time';
+import { deliverOrders } from '@/sim/systems/inventory';
 import { newGame } from './helpers';
 
 describe('createGame', () => {
@@ -45,6 +45,16 @@ describe('createGame', () => {
   });
 });
 
+describe('validateNewGame', () => {
+  it('reports each name that breaks its length rule, after trimming', () => {
+    expect(validateNewGame({ ownerName: ' Budi ', shopName: 'Toko Budi' })).toEqual([]);
+    expect(validateNewGame({ ownerName: ' B ', shopName: 'x'.repeat(33) })).toEqual([
+      { field: 'ownerName', min: 2, max: 24 },
+      { field: 'shopName', min: 2, max: 32 },
+    ]);
+  });
+});
+
 describe('step', () => {
   it('advances one tick and rejects invalid commands with a reason', () => {
     const state = newGame();
@@ -55,6 +65,14 @@ describe('step', () => {
       command: { type: 'SET_PRICE', productId: 'nope', price: 1000 },
       reason: 'UNKNOWN_PRODUCT',
     });
+  });
+
+  it('puts a night order on the shelf before the first customer of the morning', () => {
+    const state = newGame();
+    while (state.tick < TICKS_PER_DAY) step(state, []);
+    step(state, [{ type: 'BUY_STOCK', productId: 'pet-toy', packs: 1 }]);
+    expect(state.pendingOrders).toEqual([]);
+    expect(state.today.stockedOut).not.toContain('pet-toy');
   });
 
   it('delivers an order at the start of the next day', () => {

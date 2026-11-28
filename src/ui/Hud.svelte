@@ -1,0 +1,89 @@
+<script lang="ts">
+  import { game } from '../bridge/game.svelte';
+  import { id } from '../i18n/id';
+  import type { UiSnapshot } from '../sim';
+  import { SPEEDS } from '../worker/protocol';
+  import { formatClock, formatRupiah } from './format';
+
+  let { snapshot, onSave }: { snapshot: UiSnapshot; onSave: () => void } = $props();
+
+  const closed = $derived(game.report !== null);
+  const speedLocked = $derived(closed || snapshot.status !== 'running');
+</script>
+
+<header class="card hud">
+  <div class="shop">
+    <h1>{snapshot.shopName}</h1>
+    <span class="muted">{id.hud.owner(snapshot.ownerName)}</span>
+  </div>
+
+  <div class="stat">
+    <span class="muted">{id.hud.day(snapshot.day, id.weekdays[snapshot.dayOfWeek] ?? '')}</span>
+    <strong class="number" data-testid="clock">
+      {closed ? id.hud.closed : formatClock(snapshot.hour, snapshot.minute)}
+    </strong>
+  </div>
+
+  <div class="stat">
+    <span class="muted">{id.hud.money}</span>
+    <strong class="number" class:negative={snapshot.money < 0} data-testid="money">
+      {formatRupiah(snapshot.money)}
+    </strong>
+  </div>
+
+  <div class="stat">
+    <span class="muted">{id.hud.reputation}</span>
+    <strong class="number">{Math.round(snapshot.reputation)}/100</strong>
+  </div>
+
+  <div class="speeds" role="group" aria-label={id.hud.speedLabel}>
+    {#each SPEEDS as speed (speed)}
+      <button
+        aria-pressed={game.speed === speed}
+        class:primary={game.speed === speed}
+        disabled={speedLocked}
+        onclick={() => game.setSpeed(speed)}
+      >
+        {id.speeds[speed]}
+      </button>
+    {/each}
+  </div>
+
+  <div class="actions">
+    <button onclick={onSave}>{id.hud.save}</button>
+    <button onclick={game.quitToMenu}>{id.hud.menu}</button>
+  </div>
+</header>
+
+<style>
+  .hud {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-4) var(--space-6);
+  }
+
+  .shop {
+    display: grid;
+    margin-right: auto;
+  }
+
+  .shop h1 {
+    font-size: 1.25rem;
+    color: var(--color-primary-strong);
+  }
+
+  .stat {
+    display: grid;
+  }
+
+  .stat strong {
+    font-size: 1.15rem;
+  }
+
+  .speeds,
+  .actions {
+    display: flex;
+    gap: var(--space-1);
+  }
+</style>

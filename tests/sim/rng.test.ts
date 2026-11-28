@@ -8,7 +8,7 @@ import {
   nextUint32,
   poisson,
   weightedIndex,
-} from '@sim/core/rng';
+} from '@/sim/core/rng';
 
 describe('rng', () => {
   it('repeats the same sequence for the same seed and stream', () => {
