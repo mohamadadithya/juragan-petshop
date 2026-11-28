@@ -266,3 +266,15 @@ Arahkan kursor ke seseorang untuk melihat nama dan apa yang sedang ia lakukan.
   - **Angka sim ditulis ulang di UI** (meter energi, panjang nama, daftar peran, dan batas 30% di meter rak). Kini dikirim lewat snapshot atau diambil dari i18n.
   - **Label "Menuju tugas" dan "Istirahat" tertulis dua kali** di `id.ts`. Kini satu sumber.
   - **Autosave yang ditunda bisa tertinggal** bila pemain langsung ke menu atau menutup tab. Kini langsung ditulis saat ke menu atau saat tab disembunyikan.
+
+## Teks pemasukan, kartu stok ringkas, dan satu kasir per meja (2026-11-28)
+
+- **Teks "+Rp 25.000" di atas kepala pembeli yang membayar.** Event `SALE` kini membawa id pembeli. Teks naik sambil memudar selama 1,2 detik, mulai di atas emote. Teks yang muncul berdekatan ditumpuk agar tidak saling menimpa. Label teks dipakai ulang, jadi penjualan tidak terus membuat objek baru.
+- **Kartu stok dan harga lebih ringkas** (±165 px per produk, sebelumnya ±260 px). Isinya per baris:
+  - nama dan angka rak/gudang;
+  - meter tipis;
+  - harga, tombol Ubah, dan info acuan/untung;
+  - jumlah pak dan tombol Pesan.
+- **Satu meja kasir untuk satu kasir** (permintaan pemilik proyek). Sebelumnya kasir ekstra bisa direkrut untuk menggantikan yang istirahat, sehingga dua kasir berdiri di meja yang sama.
+  - Kini rekrut kasir ditolak (`NO_FREE_REGISTER`) bila semua meja selain meja pemilik sudah ada kasirnya, dan tombol Rekrut di UI ikut nonaktif.
+  - Alat dev dan bench yang merekrut 10 karyawan kini mengisi 1 kasir dan sisanya petugas stok.

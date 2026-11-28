@@ -4,7 +4,18 @@
   import type { Candidate } from '../sim';
   import { formatRupiah } from './format';
 
-  let { candidate, full }: { candidate: Candidate; full: boolean } = $props();
+  let {
+    candidate,
+    full,
+    freeCashierDesks,
+  }: { candidate: Candidate; full: boolean; freeCashierDesks: number } = $props();
+
+  /** Why this candidate cannot be hired now, or null; the sim checks the same rule. */
+  const blocked = $derived.by(() => {
+    if (full) return id.staff.full;
+    if (candidate.role === 'cashier' && freeCashierDesks === 0) return id.staff.noFreeDesk;
+    return null;
+  });
 </script>
 
 <li class="row" data-testid={`candidate-${candidate.id}`}>
@@ -17,8 +28,8 @@
   </div>
   <button
     class="primary"
-    disabled={full}
-    title={full ? id.staff.full : undefined}
+    disabled={blocked !== null}
+    title={blocked ?? undefined}
     onclick={() => game.sendCommand({ type: 'HIRE_STAFF', candidateId: candidate.id })}
   >
     {id.staff.hire}

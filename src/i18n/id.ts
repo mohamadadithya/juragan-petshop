@@ -125,6 +125,7 @@ export const id = {
     noCandidates: 'Tidak ada pelamar lagi hari ini.',
     hire: 'Rekrut',
     full: 'Karyawan sudah penuh',
+    noFreeDesk: 'Semua meja kasir sudah ada kasirnya',
   },
 
   today: {
@@ -191,6 +192,7 @@ export const id = {
     CANNOT_FIRE_OWNER: 'Pemilik tidak bisa dipecat',
     INVALID_NAME: 'Nama harus 2–24 karakter',
     NAME_TAKEN: 'Nama itu sudah dipakai',
+    NO_FREE_REGISTER: 'Semua meja kasir sudah ada kasirnya',
   } satisfies Record<RejectionReason, string>,
 
   world: {

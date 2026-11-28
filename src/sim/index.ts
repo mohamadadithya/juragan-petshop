@@ -40,6 +40,7 @@ export { customerName } from './content/names';
 export { renderAgents, spawnCustomer, type RenderAgent } from './systems/agents';
 export { drawProfile } from './systems/customers';
 export { drawCandidates, employeesOf } from './systems/people';
+export { hireableCandidateForTools } from './systems/staff';
 
 export interface NewGameOptions {
   seed: number;

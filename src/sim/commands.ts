@@ -33,7 +33,8 @@ export type RejectionReason =
   | 'UNKNOWN_PERSON'
   | 'CANNOT_FIRE_OWNER'
   | 'INVALID_NAME'
-  | 'NAME_TAKEN';
+  | 'NAME_TAKEN'
+  | 'NO_FREE_REGISTER';
 
 function buyStock(
   state: GameState,

@@ -278,6 +278,17 @@ describe('sim loop', () => {
     expect(releaseState.people).toHaveLength(1);
   });
 
+  it('hires 10 staff for measurements: one cashier per free desk, the rest stockers', () => {
+    const dev = setup({ devTools: true });
+    dev.send(NEW_GAME);
+    dev.send({ type: 'DEV_HIRE_STAFF', count: 10 });
+    dev.send({ type: 'REQUEST_SAVE', slot: 'slot-1' });
+    const { state } = decodeSave(dev.ofType('SAVE_DATA')[0]?.file ?? '');
+    const roles = state.people.flatMap((person) => (person.role === 'owner' ? [] : [person.role]));
+    expect(roles.filter((role) => role === 'cashier')).toHaveLength(1);
+    expect(roles).toHaveLength(10);
+  });
+
   it('stops hiring for measurements at the staff limit', () => {
     const dev = setup({ devTools: true });
     dev.send(NEW_GAME);

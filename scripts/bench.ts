@@ -4,9 +4,9 @@ import { parseArgs } from 'node:util';
 import {
   applyCommands,
   createGame,
-  drawCandidates,
   drawProfile,
   employeesOf,
+  hireableCandidateForTools,
   spawnCustomer,
   step,
 } from '@/sim';
@@ -33,9 +33,9 @@ if (!Number.isInteger(staff) || staff < 0 || staff > config.staff.maxStaff) {
 const WARM_UP_TICKS = 300;
 const state = createGame({ seed, ownerName: 'Bench', shopName: 'Toko Bench' });
 while (employeesOf(state).length < staff) {
-  if (state.candidates.length === 0) drawCandidates(state);
-  const [candidate] = state.candidates;
-  if (candidate) applyCommands(state, [{ type: 'HIRE_STAFF', candidateId: candidate.id }]);
+  const candidate = hireableCandidateForTools(state);
+  if (!candidate) throw new Error(`Only ${employeesOf(state).length} staff can be hired`);
+  applyCommands(state, [{ type: 'HIRE_STAFF', candidateId: candidate.id }]);
 }
 const durations: number[] = [];
 

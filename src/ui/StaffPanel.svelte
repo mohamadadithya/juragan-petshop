@@ -43,7 +43,7 @@
       <p class="muted hint">{id.staff.roleHints[role]}</p>
       <ul>
         {#each candidates as candidate (candidate.id)}
-          <CandidateRow {candidate} {full} />
+          <CandidateRow {candidate} {full} freeCashierDesks={snapshot.freeCashierDesks} />
         {/each}
       </ul>
     {/if}
