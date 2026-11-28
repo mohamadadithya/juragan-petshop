@@ -276,11 +276,12 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
   }
 
   function outfitOf(agent: RenderAgent) {
-    if (agent.kind === 'owner') return textures.owner;
+    if (agent.kind === 'owner') return textures.owner[agent.gender];
     if (agent.kind === 'customer') {
-      return textures.customers[agent.id % textures.customers.length] ?? textures.owner;
+      const outfits = textures.customers[agent.gender];
+      return outfits[agent.id % outfits.length] ?? textures.owner[agent.gender];
     }
-    return textures.staff[agent.kind];
+    return textures.staff[agent.kind][agent.gender];
   }
 
   function bodyTexture(agent: RenderAgent) {

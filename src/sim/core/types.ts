@@ -1,7 +1,10 @@
 import type { Command, RejectionReason } from '../commands';
+import type { Gender } from '../content/names';
 import type { ProductId } from '../content/products';
 import type { StageId } from '../content/stages';
 import type { RngState, RngStream } from './rng';
+
+export type { Gender };
 
 // GameState is plain data only, so it serializes as-is (PLAN section 2).
 
@@ -21,6 +24,7 @@ export type StaffRole = 'cashier' | 'stocker';
 export interface Candidate {
   id: string;
   name: string;
+  gender: Gender;
   role: StaffRole;
   /** Integer Rupiah, paid at the end of every day worked. */
   dailyWage: number;
@@ -33,6 +37,8 @@ export type StaffState = 'IDLE' | 'MOVING' | 'WORKING' | 'BREAK';
 export interface Owner {
   id: string;
   name: string;
+  /** Chosen on the new game screen. */
+  gender: Gender;
   role: 'owner';
   hiredOnDay: number;
 }
