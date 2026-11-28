@@ -4,7 +4,8 @@ import type { Range } from './math';
 export type RngState = [number, number, number, number];
 
 // One stream per system, so new draws in one system never shift another (PLAN section 4).
-export const RNG_STREAMS = ['customers', 'events', 'staff', 'people'] as const;
+// New streams go at the end: a stream's seed comes from its index.
+export const RNG_STREAMS = ['customers', 'events', 'staff', 'people', 'grooming'] as const;
 export type RngStream = (typeof RNG_STREAMS)[number];
 
 const GOLDEN_RATIO = 0x9e3779b9;

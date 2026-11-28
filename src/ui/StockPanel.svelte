@@ -1,6 +1,7 @@
 <script lang="ts">
   import { id } from '../i18n/id';
   import type { UiSnapshot } from '../sim';
+  import ServiceRow from './ServiceRow.svelte';
   import StockRow from './StockRow.svelte';
 
   let { snapshot }: { snapshot: UiSnapshot } = $props();
@@ -18,12 +19,25 @@
       />
     {/each}
   </ul>
+  {#if snapshot.services.length > 0}
+    <h3>{id.services.title}</h3>
+    <ul>
+      {#each snapshot.services as service (service.serviceId)}
+        <ServiceRow {service} />
+      {/each}
+    </ul>
+  {/if}
 </section>
 
 <style>
   section {
     display: grid;
     gap: var(--space-3);
+  }
+
+  h3 {
+    margin: 0;
+    font-size: 1rem;
   }
 
   ul {

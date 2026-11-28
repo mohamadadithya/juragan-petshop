@@ -140,6 +140,21 @@ describe('save files', () => {
     expect(file.state.candidates.every((candidate) => candidate.gender !== undefined)).toBe(true);
   });
 
+  it('migrates a version 6 save (no grooming) to the current version', () => {
+    const state = createGame({ seed: 6, ownerName: 'Sari', shopName: 'Toko Sari' });
+    const v6 = JSON.parse(encodeSave(state, 0).file);
+    const { servicePrices, groomingCustomers, tableFreeAtTick, ...stateV6 } = v6.state;
+    const { grooming, ...rngV6 } = stateV6.rng;
+    expect(grooming).toBeDefined();
+    stateV6.rng = rngV6;
+    expect([servicePrices, groomingCustomers, tableFreeAtTick]).not.toContain(undefined);
+    const { groomingArrived, groomed, groomingLeftAngry, ...todayV6 } = stateV6.today;
+    expect([groomingArrived, groomed, groomingLeftAngry]).not.toContain(undefined);
+    v6.schemaVersion = 6;
+    v6.state = { ...stateV6, today: todayV6 };
+    expect(hashState(decodeSave(JSON.stringify(v6)).state)).toBe(hashState(state));
+  });
+
   it('lets orders placed while preparing (saved at tick 0 by version 2) arrive on day 1', () => {
     const state = createGame({ seed: 4, ownerName: 'Sari', shopName: 'Toko Sari' });
     applyCommands(state, [{ type: 'BUY_STOCK', productId: 'pet-toy', packs: 1 }]);

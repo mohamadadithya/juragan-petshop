@@ -18,7 +18,7 @@ export interface Walker {
   facing: Facing;
 }
 
-export type StaffRole = 'cashier' | 'stocker';
+export type StaffRole = 'cashier' | 'stocker' | 'groomer';
 
 /** Someone on the hiring list; hiring keeps the id, so a candidate becomes that Person. */
 export interface Candidate {
@@ -60,12 +60,12 @@ export interface Employee extends Candidate, Walker {
 /** Everyone in the company (PLAN section 6); customers are not people. */
 export type Person = Owner | Employee;
 
-export type JobKind = 'RESTOCK' | 'SERVE_CHECKOUT';
+export type JobKind = 'RESTOCK' | 'SERVE_CHECKOUT' | 'GROOM';
 
 export interface Job {
   id: number;
   kind: JobKind;
-  /** Product index for RESTOCK, register index for SERVE_CHECKOUT. */
+  /** Product index for RESTOCK, register index for SERVE_CHECKOUT, table index for GROOM. */
   target: number;
   createdAtTick: number;
   /** Person id of the employee doing it, or null while it waits. */
@@ -115,6 +115,9 @@ export interface DailyStats {
   satisfactionCount: number;
   stockedOut: ProductId[];
   wages: WagePayment[];
+  groomingArrived: number;
+  groomed: number;
+  groomingLeftAngry: number;
 }
 
 export interface DayReport {
@@ -128,6 +131,8 @@ export interface DayReport {
   customersLeftAngry: number;
   stockedOut: ProductId[];
   wages: WagePayment[];
+  groomed: number;
+  groomingLeftAngry: number;
   reputationChange: number;
   reputation: number;
   money: number;
@@ -166,6 +171,34 @@ export interface Layout {
   warehouse: number;
   /** Where staff rest on a break. */
   breakSpots: number[];
+  /** Grooming stage: tables (not walkable) with the tile where the groomer works. */
+  groomingTables: { tile: number; access: number }[];
+  /** Bench tiles where grooming customers wait for their pet. */
+  groomingWaitSpots: number[];
+}
+
+export type PetKind = 'cat' | 'dog';
+
+/** PLAN section 6, grooming: arrive, hand the pet over at a table, wait on the bench, collect and
+ *  pay at the table, leave; or leave angry when nobody grooms the pet in time. */
+export type GroomingState = 'ARRIVING' | 'WAITING' | 'COLLECTING' | 'LEAVING' | 'LEAVING_ANGRY';
+
+export interface GroomingCustomer extends Walker {
+  /** Shares the customer id counter, so names come from `customerIdentity` too. */
+  id: number;
+  /** Index into `services`. */
+  service: number;
+  pet: PetKind;
+  state: GroomingState;
+  /** Table reserved for the pet, -1 while waiting for one. */
+  table: number;
+  petOnTable: boolean;
+  /** A groomer started: the customer waits it out instead of leaving angry. */
+  groomingStarted: boolean;
+  groomed: boolean;
+  /** Minutes they wait for a groomer to start before leaving angry. */
+  patience: number;
+  waitingSinceTick: number;
 }
 
 export type CustomerMode = 'agents' | 'aggregate';
@@ -242,6 +275,11 @@ export interface GameState {
   customerMode: CustomerMode;
   customers: Customer[];
   nextCustomerId: number;
+  /** Same order as `services` in content. */
+  servicePrices: number[];
+  groomingCustomers: GroomingCustomer[];
+  /** Aggregate model: per grooming table, the tick it can take the next pet. */
+  tableFreeAtTick: number[];
   rng: Record<RngStream, RngState>;
   today: DailyStats;
 }

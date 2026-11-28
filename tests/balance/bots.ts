@@ -1,4 +1,4 @@
-import type { Command, GameState } from '@/sim';
+import type { Command, GameState, StaffRole } from '@/sim';
 import { config } from '@/sim/config';
 import { products } from '@/sim/content/products';
 import { itemAt } from '@/sim/core/array';
@@ -6,7 +6,7 @@ import { isClosed } from '@/sim/core/time';
 import { onHand, packsThatFit } from '@/sim/systems/inventory';
 import { employeesOf } from '@/sim/systems/people';
 import {
-  canEditLayout,
+  isStageOpen,
   isProductUnlocked,
   nextStage,
   requirementsMet,
@@ -52,25 +52,27 @@ function renovate(state: GameState): Command[] {
   return state.money >= next.renovationCost + RENOVATION_RESERVE ? [{ type: 'BUY_UPGRADE' }] : [];
 }
 
-/** Once the shop is open, hires the cheapest cashier for the second register (PLAN section 10). */
-function hireCashier(state: GameState): Command[] {
-  // The shop stage is the first one where layout editing is open.
-  if (!canEditLayout(state)) return [];
-  if (employeesOf(state).some((employee) => employee.role === 'cashier')) return [];
+/** Hires the cheapest candidate of `role` while nobody has that role yet. */
+function hireFirst(state: GameState, role: StaffRole): Command[] {
+  if (employeesOf(state).some((employee) => employee.role === role)) return [];
   const [cheapest] = state.candidates
-    .filter((candidate) => candidate.role === 'cashier')
+    .filter((candidate) => candidate.role === role)
     .sort((a, b) => a.dailyWage - b.dailyWage);
   return cheapest ? [{ type: 'HIRE_STAFF', candidateId: cheapest.id }] : [];
 }
 
+/** PLAN section 10: a cashier for the second register once the shop is open, and a groomer once
+ *  grooming is open. */
+function hireStaff(state: GameState): Command[] {
+  return [
+    ...(isStageOpen(state, 'shop') ? hireFirst(state, 'cashier') : []),
+    ...(isStageOpen(state, 'grooming') ? hireFirst(state, 'groomer') : []),
+  ];
+}
+
 function restockingAt(priceMultiplier: number): Bot {
   const pricing = setPrices(priceMultiplier);
-  return (state) => [
-    ...renovate(state),
-    ...hireCashier(state),
-    ...pricing(state),
-    ...restock(state),
-  ];
+  return (state) => [...renovate(state), ...hireStaff(state), ...pricing(state), ...restock(state)];
 }
 
 // PLAN section 10 names: Pasif, Wajar, Serakah, Murah.

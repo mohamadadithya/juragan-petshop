@@ -1,6 +1,7 @@
 import { applyCommand, type Command } from './commands';
 import { config } from './config';
 import { products } from './content/products';
+import { services } from './content/services';
 import { createRng, RNG_STREAMS, type RngState, type RngStream } from './core/rng';
 import { TICKS_PER_DAY } from './core/time';
 import type { GameState, Gender, SimEvent } from './core/types';
@@ -9,6 +10,7 @@ import { GENDERS } from './content/names';
 import { closeShop, updateCustomers } from './systems/agents';
 import { simulateArrivals } from './systems/customers';
 import { createDailyStats, endDay } from './systems/economy';
+import { simulateGroomingArrivals, updateGrooming } from './systems/grooming';
 import { deliverOrders, fillShelvesAtOpening } from './systems/inventory';
 import { drawCandidates, PERSON_NAME_LENGTH } from './systems/people';
 import { updateStaff } from './systems/staff';
@@ -21,6 +23,7 @@ export {
   type CandidateSnapshot,
   type NextStageSnapshot,
   type ProductSnapshot,
+  type ServiceSnapshot,
   type ShopPhase,
   type StaffSnapshot,
   type StaffTask,
@@ -29,6 +32,7 @@ export {
 export type { Command, RejectionReason } from './commands';
 export type { ProductId } from './content/products';
 export type { StageId } from './content/stages';
+export type { ServiceId } from './content/services';
 export type {
   Candidate,
   CustomerMode,
@@ -36,6 +40,7 @@ export type {
   DayReport,
   GameState,
   Layout,
+  PetKind,
   SimEvent,
   StaffRole,
   StaffState,
@@ -134,6 +139,9 @@ export function createGame({
     customerMode: 'agents',
     customers: [],
     nextCustomerId: 1,
+    servicePrices: services.map((service) => service.referencePrice),
+    groomingCustomers: [],
+    tableFreeAtTick: [],
     rng,
     today: createDailyStats(),
   };
@@ -171,7 +179,9 @@ export function step(state: GameState, commands: readonly Command[]): SimEvent[]
     fillShelvesAtOpening(state);
   }
   updateCustomers(state, events);
+  updateGrooming(state, events);
   simulateArrivals(state, events);
+  simulateGroomingArrivals(state, events);
   updateStaff(state);
   if (minuteOfDay === TICKS_PER_DAY - 1) closeShop(state, events);
 

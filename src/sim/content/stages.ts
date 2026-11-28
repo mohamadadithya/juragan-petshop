@@ -16,6 +16,11 @@ export const stages = [
     requires: { cumulativeRevenue: 40_000_000, reputation: 45 },
     renovationCost: 5_000_000,
   },
+  {
+    id: 'grooming',
+    requires: { cumulativeRevenue: 150_000_000, reputation: 0 },
+    renovationCost: 10_000_000,
+  },
 ] as const satisfies readonly StageDefinition[];
 
 export type StageId = (typeof stages)[number]['id'];

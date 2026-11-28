@@ -1,24 +1,28 @@
 import type { RejectionReason } from '../commands';
-import { SHOP_MAP, type MapDefinition } from '../content/maps';
+import { GROOMING_ROOM, SHOP_MAP, type MapDefinition, type MapPatch } from '../content/maps';
 import { products } from '../content/products';
 import { stages, type StageDefinition, type StageId } from '../content/stages';
 import { itemAt } from '../core/array';
 import { record } from '../core/ledger';
 import { isClosed } from '../core/time';
 import type { GameState, Layout, SimEvent } from '../core/types';
-import { isWalkable, moveShelf, parseLayout } from '../world/layout';
-import { employeesOf } from './people';
+import { isFullyConnected, isWalkable, moveShelf, parseLayout, patchLayout } from '../world/layout';
+import { addCandidates, employeesOf } from './people';
 import { currentTile, standingAt } from './walking';
 
 // Progression (PLAN section 6): stages open in order once their requirements are met and the
 // renovation is paid; renovations and layout edits happen only while the shop is closed.
 
-/** The map each stage renovates to; stages without one keep the current layout. */
+/** The map the shop stage renovates to: before it the player cannot move shelves yet. */
 const STAGE_MAPS: Partial<Record<StageId, MapDefinition>> = { shop: SHOP_MAP };
+/** Later stages add rooms on top of the current layout, keeping the player's shelves. */
+const STAGE_PATCHES: Partial<Record<StageId, MapPatch>> = { grooming: GROOMING_ROOM };
 /** From this stage on the player may move shelves. */
 const LAYOUT_EDIT_STAGE: StageId = 'shop';
 
 const stageIndex = (id: StageId) => stages.findIndex((stage) => stage.id === id);
+
+export const isStageOpen = (state: GameState, id: StageId) => state.stage >= stageIndex(id);
 
 export const isProductUnlocked = (state: GameState, productIndex: number) =>
   stageIndex(itemAt(products, productIndex).stage) <= state.stage;
@@ -46,11 +50,19 @@ export function announceNextStage(state: GameState, events: SimEvent[]): void {
 function useLayout(state: GameState, layout: Layout): void {
   state.layout = layout;
   state.checkoutFreeAtTick = layout.registers.map(() => state.tick);
+  state.tableFreeAtTick = layout.groomingTables.map(() => state.tick);
   const spot = layout.breakSpots[0] ?? layout.door;
   for (const employee of employeesOf(state)) {
     if (isWalkable(layout, currentTile(employee))) continue;
     Object.assign(employee, standingAt(spot, employee.facing));
   }
+}
+
+function renovatedLayout(state: GameState, id: StageId): Layout | null {
+  const map = STAGE_MAPS[id];
+  if (map) return parseLayout(map, state.layout.version + 1);
+  const patch = STAGE_PATCHES[id];
+  return patch ? patchLayout(state.layout, patch) : null;
 }
 
 export function buyUpgrade(state: GameState, events: SimEvent[]): RejectionReason | null {
@@ -59,12 +71,16 @@ export function buyUpgrade(state: GameState, events: SimEvent[]): RejectionReaso
   if (!requirementsMet(state, next)) return 'REQUIREMENTS_NOT_MET';
   if (state.money < next.renovationCost) return 'INSUFFICIENT_FUNDS';
   if (!isClosed(state.tick)) return 'SHOP_OPEN';
+  const id = next.id as StageId;
+  const layout = renovatedLayout(state, id);
+  // A shelf the player moved must not cut the new room off.
+  if (layout && !isFullyConnected(layout)) return 'PATH_BLOCKED';
 
   record(state, { tick: state.tick, kind: 'RENOVATION', amount: -next.renovationCost });
   state.stage += 1;
-  const id = next.id as StageId;
-  const map = STAGE_MAPS[id];
-  if (map) useLayout(state, parseLayout(map, state.layout.version + 1));
+  if (layout) useLayout(state, layout);
+  // A new staff role opens with the stage: its candidates join the hiring list at once.
+  if (id === 'grooming') addCandidates(state, 'groomer');
   events.push({ type: 'STAGE_UNLOCKED', stage: id });
   return null;
 }

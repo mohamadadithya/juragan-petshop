@@ -23,7 +23,7 @@ export type SaveSlot = (typeof SAVE_SLOTS)[number];
 
 // PLAN section 4: SaveFile as JSON in IndexedDB. Bump SCHEMA_VERSION and add a migration
 // in src/worker/saveFile.ts whenever GameState changes shape.
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 
 export interface SaveSummary {
   shopName: string;
@@ -115,6 +115,9 @@ const AGENT_KINDS = [
   'owner',
   'cashier',
   'stocker',
+  'groomer',
+  'cat',
+  'dog',
 ] as const satisfies readonly RenderAgent['kind'][];
 const AGENT_STATES = [
   'IDLE',

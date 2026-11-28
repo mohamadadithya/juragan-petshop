@@ -24,7 +24,7 @@ describe('createGame', () => {
     expect(state.people).toEqual([
       { id: 'person-1', name: 'Budi Santoso', gender: 'male', role: 'owner', hiredOnDay: 1 },
     ]);
-    expect(Object.keys(state.rng)).toEqual(['customers', 'events', 'staff', 'people']);
+    expect(Object.keys(state.rng)).toEqual(['customers', 'events', 'staff', 'people', 'grooming']);
   });
 
   it('keeps the owner gender chosen on the new game screen', () => {

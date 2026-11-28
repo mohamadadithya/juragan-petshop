@@ -19,6 +19,9 @@ export function createDailyStats(): DailyStats {
     satisfactionCount: 0,
     stockedOut: [],
     wages: [],
+    groomingArrived: 0,
+    groomed: 0,
+    groomingLeftAngry: 0,
   };
 }
 
@@ -51,6 +54,8 @@ export function endDay(state: GameState, events: SimEvent[]): void {
     customersLeftAngry: today.customersLeftAngry,
     stockedOut: today.stockedOut,
     wages: today.wages,
+    groomed: today.groomed,
+    groomingLeftAngry: today.groomingLeftAngry,
     reputationChange,
     reputation: state.reputation,
     money: state.money,
@@ -64,6 +69,7 @@ export function endDay(state: GameState, events: SimEvent[]): void {
   state.today = createDailyStats();
   // The night is skipped, so nobody can still be queuing at opening.
   state.checkoutFreeAtTick = state.layout.registers.map(() => state.tick);
+  state.tableFreeAtTick = state.layout.groomingTables.map(() => state.tick);
   resetStaffForNight(state);
   drawCandidates(state);
 }

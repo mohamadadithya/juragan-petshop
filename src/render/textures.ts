@@ -1,5 +1,5 @@
 import { Graphics, Text, type Renderer, type Texture } from 'pixi.js';
-import type { Gender, ProductId, RenderAgent, StaffRole } from '../sim';
+import type { Gender, PetKind, ProductId, RenderAgent, StaffRole } from '../sim';
 import { INK } from './iso';
 
 // Characters and products drawn in code (isometric style): every texture has its feet or base
@@ -16,6 +16,11 @@ const OWNER_SHIRT = 0xfaf4ea;
 const STAFF_UNIFORMS: Record<StaffRole, { shirt: number; apron: number }> = {
   cashier: { shirt: 0xfaf4ea, apron: 0x2f7f75 },
   stocker: { shirt: 0x4d6a9c, apron: 0xf2c14e },
+  groomer: { shirt: 0xfaf4ea, apron: 0xd45d8c },
+};
+const PET_COATS: Record<PetKind, { fur: number; ears: number }> = {
+  cat: { fur: 0xe39a4f, ears: 0xc77a35 },
+  dog: { fur: 0xc9a27a, ears: 0x7a5a3c },
 };
 const EMOTE_COLORS = { happy: 0x2f8a4b, confused: 0xe0a526, angry: 0xc0412f } as const;
 const EMOTE_GLYPHS = { happy: '♥', confused: '?', angry: '!' } as const;
@@ -51,6 +56,7 @@ export interface AgentTextures {
   staff: Record<StaffRole, Record<Gender, Outfit>>;
   emote: Record<VisibleEmote, Texture>;
   products: Record<ProductId, Texture>;
+  pets: Record<PetKind, Texture>;
 }
 
 /** An arc as its own path: Pixi would otherwise join it to the previous shape's last point. */
@@ -282,6 +288,29 @@ const PRODUCT_ART: Record<ProductId, (graphics: Graphics) => void> = {
   },
 };
 
+/** A small sitting cat (pointed ears, tail up) or dog (floppy ears), facing the viewer. */
+function petTexture(renderer: Renderer, resolution: number, pet: PetKind): Texture {
+  const { fur, ears } = PET_COATS[pet];
+  const figure = new Graphics().ellipse(0, 0, 7, 3).fill({ color: 0x000000, alpha: 0.18 });
+  if (pet === 'cat') figure.roundRect(4, -14, 2.4, 12, 1.2).fill(ears);
+  figure.ellipse(0, -5, 6, 5).fill(fur).stroke(SOFT_OUTLINE);
+  if (pet === 'cat') {
+    figure
+      .poly([-5, -13, -4, -18, -1.5, -14])
+      .fill(ears)
+      .poly([5, -13, 4, -18, 1.5, -14])
+      .fill(ears);
+  }
+  figure.circle(0, -12, 4.6).fill(fur).stroke(SOFT_OUTLINE);
+  if (pet === 'dog') {
+    figure.ellipse(-4.6, -11, 1.8, 3.4).fill(ears).ellipse(4.6, -11, 1.8, 3.4).fill(ears);
+  }
+  figure.circle(-1.7, -12.5, 0.8).circle(1.7, -12.5, 0.8).circle(0, -10.6, 0.7).fill(INK);
+  const texture = renderer.generateTexture({ target: figure, resolution });
+  figure.destroy();
+  return texture;
+}
+
 function productTexture(renderer: Renderer, resolution: number, productId: ProductId): Texture {
   const graphics = new Graphics();
   PRODUCT_ART[productId](graphics);
@@ -319,6 +348,13 @@ export function createAgentTextures(renderer: Renderer, resolution: number): Age
       stocker: perGender((gender) =>
         outfit(STAFF_UNIFORMS.stocker.shirt, gender, STAFF_UNIFORMS.stocker.apron),
       ),
+      groomer: perGender((gender) =>
+        outfit(STAFF_UNIFORMS.groomer.shirt, gender, STAFF_UNIFORMS.groomer.apron),
+      ),
+    },
+    pets: {
+      cat: petTexture(renderer, resolution, 'cat'),
+      dog: petTexture(renderer, resolution, 'dog'),
     },
     emote: {
       happy: emoteTexture(renderer, resolution, 'happy'),

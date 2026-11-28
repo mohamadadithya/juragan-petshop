@@ -46,15 +46,16 @@ const tick = fc.oneof(
 );
 const schedule = fc.array(fc.record({ tick, command }), { maxLength: 40 });
 
-/** Half the runs start as a shop, so layout edits are allowed. The cash for the renovation is
- *  added to the starting capital too, keeping invariant 2 (money = capital + ledger). */
-function openShop(state: GameState): void {
-  const shop = stages[1];
-  state.cumulativeRevenue = shop.requires.cumulativeRevenue;
-  state.reputation = shop.requires.reputation;
-  state.money += shop.renovationCost;
-  state.startingCapital += shop.renovationCost;
-  applyCommands(state, [{ type: 'BUY_UPGRADE' }]);
+/** Some runs start as a shop or with grooming open, so layout edits and grooming are covered.
+ *  The renovation money is added to the starting capital too, keeping invariant 2. */
+function openStages(state: GameState, count: number): void {
+  for (const stage of stages.slice(1, count + 1)) {
+    state.cumulativeRevenue = Math.max(state.cumulativeRevenue, stage.requires.cumulativeRevenue);
+    state.reputation = Math.max(state.reputation, stage.requires.reputation);
+    state.money += stage.renovationCost;
+    state.startingCapital += stage.renovationCost;
+    applyCommands(state, [{ type: 'BUY_UPGRADE' }]);
+  }
 }
 
 // PLAN section 10, invariants 1-8 (9 is covered by the customerName tests).
@@ -90,7 +91,7 @@ function checkInvariants(state: GameState): void {
 /** PLAN Phase 4 DoD: no job waits more than 60 game minutes while an idle employee with the
  *  right role exists. Jobs are handed out every tick, so this checks the stricter rule: after a
  *  tick, no waiting job has an idle employee who could take it. */
-const ROLE_FOR_JOB = { RESTOCK: 'stocker', SERVE_CHECKOUT: 'cashier' } as const;
+const ROLE_FOR_JOB = { RESTOCK: 'stocker', SERVE_CHECKOUT: 'cashier', GROOM: 'groomer' } as const;
 function expectNoJobLeftWaiting(state: GameState): void {
   for (const job of state.jobs) {
     if (job.assignee !== null) continue;
@@ -105,11 +106,11 @@ it('holds every invariant under random seeds and commands', { timeout: 60_000 },
   fc.assert(
     fc.property(
       fc.integer({ min: 0, max: 2 ** 32 - 1 }),
-      fc.boolean(),
+      fc.integer({ min: 0, max: 2 }),
       schedule,
-      (seed, asShop, commands) => {
+      (seed, openedStages, commands) => {
         const state = createGame({ seed, ownerName: 'Uji', shopName: 'Toko Uji' });
-        if (asShop) openShop(state);
+        openStages(state, openedStages);
         const firstSeen = new Map<number, number>();
         while (state.tick < DAYS * TICKS_PER_DAY) {
           const due = commands

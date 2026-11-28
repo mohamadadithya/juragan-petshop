@@ -5,5 +5,6 @@ import type { StaffState, StaffTask } from '../sim';
 export function staffActivity(state: StaffState, task: StaffTask | null): string {
   if (!task) return id.staff.states[state];
   if (task.kind === 'RESTOCK') return id.staff.restocking(id.world.shelfNames[task.productId]);
+  if (task.kind === 'GROOM') return id.staff.grooming(task.table);
   return id.staff.serving(task.register);
 }

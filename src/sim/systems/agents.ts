@@ -11,12 +11,15 @@ import type {
   Facing,
   GameState,
   Gender,
+  GroomingState,
+  PetKind,
   SimEvent,
   StaffRole,
   StaffState,
 } from '../core/types';
 import { shelfAccess, tileX, tileY } from '../world/layout';
 import { addSatisfaction, checkout, judgeItem, leaveAngry, settleInstantly } from './customers';
+import { settleAllGrooming } from './grooming';
 import { employeesOf } from './people';
 import { isRegisterManned } from './staff';
 import { findPath } from '../world/pathfinding';
@@ -243,6 +246,7 @@ export function updateCustomers(state: GameState, events: SimEvent[]): void {
  * shortcut: closing ignores cashier capacity; add a "last call" if late crowds become a problem.
  */
 export function closeShop(state: GameState, events: SimEvent[]): void {
+  settleAllGrooming(state, events);
   for (const customer of state.customers) {
     if (LEAVING_STATES.has(customer.state)) continue;
     const visited = customer.wishCount - customer.wishlist.length;
@@ -274,7 +278,7 @@ export function settleAllAgents(state: GameState, events: SimEvent[]): void {
 
 export interface RenderAgent {
   id: number;
-  kind: 'customer' | 'owner' | StaffRole;
+  kind: 'customer' | 'owner' | StaffRole | PetKind;
   gender: Gender;
   /** Position in tiles; fractional while walking between two tiles. */
   x: number;
@@ -325,5 +329,44 @@ export function renderAgents(state: GameState): RenderAgent[] {
     facing: customer.facing,
     emote: visibleEmote(state, customer),
   }));
-  return [owner, ...staff, ...customers];
+  return [owner, ...staff, ...customers, ...groomingAgents(state)];
+}
+
+/** Render ids of pets: far above any customer id, so the two never clash. */
+const PET_ID_OFFSET = 1_000_000;
+
+const GROOMING_RENDER_STATE: Record<GroomingState, CustomerState> = {
+  ARRIVING: 'ENTERING',
+  WAITING: 'QUEUING',
+  COLLECTING: 'ENTERING',
+  LEAVING: 'LEAVING',
+  LEAVING_ANGRY: 'LEAVING_ANGRY',
+};
+
+/** Grooming customers and their pets: the pet walks with its owner, or lies on the table. */
+function groomingAgents(state: GameState): RenderAgent[] {
+  const { layout } = state;
+  return state.groomingCustomers.flatMap((customer): RenderAgent[] => {
+    const position = positionOf(layout, customer);
+    const owner: RenderAgent = {
+      id: customer.id,
+      kind: 'customer',
+      gender: customerIdentity(state.seed, customer.id).gender,
+      ...position,
+      state: GROOMING_RENDER_STATE[customer.state],
+      facing: customer.facing,
+      emote: customer.state === 'LEAVING_ANGRY' ? 'angry' : 'none',
+    };
+    const table = customer.petOnTable ? layout.groomingTables[customer.table] : undefined;
+    const pet: RenderAgent = {
+      id: PET_ID_OFFSET + customer.id,
+      kind: customer.pet,
+      gender: 'male',
+      ...(table ? { x: tileX(layout, table.tile), y: tileY(layout, table.tile) } : position),
+      state: customer.groomingStarted && !customer.groomed ? 'WORKING' : 'IDLE',
+      facing: customer.facing,
+      emote: customer.groomed ? 'happy' : 'none',
+    };
+    return [owner, pet];
+  });
 }

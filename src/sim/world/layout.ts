@@ -1,4 +1,4 @@
-import type { MapDefinition } from '../content/maps';
+import type { MapDefinition, MapPatch } from '../content/maps';
 import { itemAt } from '../core/array';
 import type { Layout, ShelfPoint } from '../core/types';
 
@@ -14,6 +14,8 @@ export const TILE = {
   WAREHOUSE: 8,
   BREAK: 9,
   STAFF_FLOOR: 10,
+  TABLE: 11,
+  BENCH: 12,
 } as const;
 
 export type TileKind = keyof typeof TILE;
@@ -39,6 +41,8 @@ const TILE_BY_CHAR: Record<string, number> = {
   G: TILE.WAREHOUSE,
   R: TILE.BREAK,
   ',': TILE.STAFF_FLOOR,
+  T: TILE.TABLE,
+  b: TILE.BENCH,
 };
 
 const WALKABLE: ReadonlySet<number> = new Set([
@@ -48,6 +52,7 @@ const WALKABLE: ReadonlySet<number> = new Set([
   TILE.CASHIER,
   TILE.BREAK,
   TILE.STAFF_FLOOR,
+  TILE.BENCH,
 ]);
 
 export const tileIndex = (layout: Pick<Layout, 'width'>, x: number, y: number) =>
@@ -136,6 +141,8 @@ export function buildLayout(
     queue: [],
     warehouse: -1,
     breakSpots: tilesOf(tiles, TILE.BREAK),
+    groomingTables: [],
+    groomingWaitSpots: tilesOf(tiles, TILE.BENCH),
   };
   // Stock is kept per product, so each product may have only one shelf.
   const productIds = placements.map((placement) => placement.productId);
@@ -154,7 +161,26 @@ export function buildLayout(
   if (firstCounter !== undefined) layout.queue = queueInOrder(layout, firstCounter);
   const warehouseTile = tiles.indexOf(TILE.WAREHOUSE);
   if (warehouseTile >= 0) layout.warehouse = walkableNeighbour(layout, warehouseTile) ?? -1;
+  layout.groomingTables = tilesOf(tiles, TILE.TABLE).map((tile) => {
+    const access = walkableNeighbour(layout, tile);
+    if (access === undefined) throw new Error(`Grooming table at ${tile} has no access tile`);
+    return { tile, access };
+  });
   return layout;
+}
+
+/** The layout with a renovation's tiles written over it; shelves keep their places. */
+export function patchLayout(layout: Layout, patch: MapPatch): Layout {
+  const tiles = [...layout.tiles];
+  patch.rows.forEach((row, dy) => {
+    [...row].forEach((char, dx) => {
+      const code = TILE_BY_CHAR[char];
+      if (code === undefined) throw new Error(`Unknown map character "${char}"`);
+      tiles[tileIndex(layout, patch.x + dx, patch.y + dy)] = code;
+    });
+  });
+  const placements = layout.shelves.map(({ tile, productId }) => ({ tile, productId }));
+  return buildLayout(layout.width, layout.height, tiles, placements, layout.version + 1);
 }
 
 /** Turns a map definition into a layout with its points of interest. Missing points are -1. */
@@ -186,6 +212,8 @@ function pointsOfInterest(layout: Layout): number[] {
     ...layout.registers.flatMap((register) => [register.cashier, register.service]),
     ...(layout.warehouse >= 0 ? [layout.warehouse] : []),
     ...layout.breakSpots,
+    ...layout.groomingTables.map((table) => table.access),
+    ...layout.groomingWaitSpots,
   ];
 }
 

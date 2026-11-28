@@ -21,6 +21,8 @@ const GROUND: Record<TileKind, number> = {
   STAFF_FLOOR: 0xe7ddcd,
   // A soft mat where staff rest.
   BREAK: 0xcfe3cf,
+  TABLE: 0xe7ddcd,
+  BENCH: 0xe7ddcd,
 };
 const WALL = shades(0xb79a7a);
 const WALL_HEIGHT = { back: 46, front: 10 };
@@ -28,6 +30,9 @@ const SHELF = shades(0x8a6a4a);
 const COUNTER = shades(0x6f5843);
 const CRATES = shades(0xc89b5f);
 const CRATE_HEIGHT = 30;
+const GROOMING_TABLE = shades(0x9fb7c9);
+export const GROOMING_TABLE_HEIGHT = 14;
+const BENCH = shades(0xb08a5e);
 
 const xOf = (world: WorldView, tile: number) => tile % world.width;
 const yOf = (world: WorldView, tile: number) => Math.floor(tile / world.width);
@@ -166,6 +171,18 @@ export function createScenery(
     if (kind === 'COUNTER') object = drawBlock(new Graphics(), tileBox(x, y, 22, 0.04), COUNTER);
     if (kind === 'WAREHOUSE') {
       object = drawBlock(new Graphics(), tileBox(x, y, CRATE_HEIGHT, 0.06), CRATES);
+    }
+    if (kind === 'TABLE') {
+      object = drawBlock(
+        new Graphics(),
+        tileBox(x, y, GROOMING_TABLE_HEIGHT, 0.12),
+        GROOMING_TABLE,
+      );
+    }
+    if (kind === 'BENCH') {
+      // Customers sit on the bench, so it never hides them.
+      place(drawBlock(new Graphics(), tileBox(x, y, 6, 0.15), BENCH), x, y);
+      return;
     }
     if (!object) return;
     place(object, x, y);
