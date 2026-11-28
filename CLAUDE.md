@@ -13,6 +13,16 @@ Web management game. Full spec: `docs/PLAN.md` — read it before starting any p
 - Code and identifiers in English; all player-facing text in Indonesian in `src/i18n/id.ts`.
 - `src/sim`: write or update tests first, then implement.
 
+## Code quality
+
+- Correct logic first: handle edge cases, and prove new logic with a test.
+- Clean code: small functions, names that say what a thing is or does, early returns, no nested ternaries, no dead or commented-out code.
+- DRY: one source for each rule, value and type. Before writing a helper, type or constant, search for an existing one and reuse it (e.g. `itemAt`, `clamp`, `Range`, `intInRange`, `stockOf`, `pendingQuantity`). Extract on the third copy, not before.
+- Clean imports (enforced by ESLint):
+  - one import statement per module; types inline: `import { step, type GameState } from '@sim'`.
+  - `tests/` and `scripts/` import sim code via `@sim` / `@sim/*`, never `../../src/sim/...`. Prefer the public `@sim` barrel for its exports.
+  - `src/sim` uses short relative imports only (no aliases, no packages).
+
 ## Folder dependency rules (PLAN §5, enforced by ESLint + `tsconfig.sim.json`)
 
 - `sim` imports nothing outside `sim`.
