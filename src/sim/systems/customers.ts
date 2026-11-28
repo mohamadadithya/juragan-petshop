@@ -15,6 +15,7 @@ import {
 import { dayOf, hourOf, isWeekend, TICKS_PER_HOUR } from '../core/time';
 import type { CustomerProfile, GameState, SimEvent } from '../core/types';
 import { spawnCustomer } from './agents';
+import { isProductUnlocked } from './progression';
 import { isRegisterManned } from './staff';
 
 // Customer rules shared by both modes (PLAN section 7): agents walk through the shop,
@@ -40,11 +41,14 @@ function arrivalRate(state: GameState): number {
   );
 }
 
-/** Distinct product indexes, drawn by demand weight. */
-function pickWishlist(rng: RngState, size: number): number[] {
-  const weights: number[] = products.map((product) => product.demandWeight);
+/** Distinct product indexes on sale, drawn by demand weight. */
+function pickWishlist(state: GameState, rng: RngState, size: number): number[] {
+  const weights: number[] = products.map((product, index) =>
+    isProductUnlocked(state, index) ? product.demandWeight : 0,
+  );
   const wishlist: number[] = [];
-  for (let i = 0; i < size; i++) {
+  const onSale = weights.filter((weight) => weight > 0).length;
+  for (let i = 0; i < Math.min(size, onSale); i++) {
     const index = weightedIndex(rng, weights);
     wishlist.push(index);
     weights[index] = 0;
@@ -52,10 +56,11 @@ function pickWishlist(rng: RngState, size: number): number[] {
   return wishlist;
 }
 
-export function drawProfile(rng: RngState): CustomerProfile {
+export function drawProfile(state: GameState): CustomerProfile {
   const { customers } = config;
+  const rng = state.rng.customers;
   return {
-    wishlist: pickWishlist(rng, intInRange(rng, customers.wishlistSize)),
+    wishlist: pickWishlist(state, rng, intInRange(rng, customers.wishlistSize)),
     sensitivity: floatInRange(rng, customers.priceSensitivity),
     patience: intInRange(rng, customers.patienceMinutes),
     serviceMinutes: intInRange(rng, customers.serviceMinutes),
@@ -107,6 +112,7 @@ export function checkout(
   }
   record(state, { tick: state.tick, kind: 'SALE', amount: revenue });
   state.today.revenue += revenue;
+  state.cumulativeRevenue += revenue;
   state.today.costOfGoodsSold += costOfGoods;
   state.today.customersBought += 1;
   addSatisfaction(state, satisfaction);
@@ -190,7 +196,7 @@ export function simulateArrivals(state: GameState, events: SimEvent[]): void {
   const rng = state.rng.customers;
   const arrivals = poisson(rng, arrivalRate(state) / TICKS_PER_HOUR);
   for (let i = 0; i < arrivals; i++) {
-    const profile = drawProfile(rng);
+    const profile = drawProfile(state);
     if (state.customerMode === 'agents') {
       spawnCustomer(state, profile);
       continue;

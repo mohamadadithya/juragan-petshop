@@ -118,8 +118,26 @@ export function createSimLoop({ post, now, wallClock, devTools }: SimLoopOptions
     lastRenderAt = at;
   }
 
+  /** Layout version the renderer last got; renovations and shelf moves raise it. */
+  let postedLayoutVersion = -1;
+
+  function postWorld(game: GameState): void {
+    const { width, height, shelves, version } = game.layout;
+    post({
+      type: 'WORLD_LAYOUT',
+      world: {
+        width,
+        height,
+        tiles: tileKinds(game.layout),
+        shelves: shelves.map(({ productId, tile }) => ({ productId, tile })),
+      },
+    });
+    postedLayoutVersion = version;
+  }
+
   function apply(game: GameState, command: Command): void {
     pendingEvents.push(...applyCommands(game, [command]));
+    if (game.layout.version !== postedLayoutVersion) postWorld(game);
     uiDirty = true;
     renderDirty = true;
   }
@@ -136,16 +154,7 @@ export function createSimLoop({ post, now, wallClock, devTools }: SimLoopOptions
     speed = 0;
     accumulatorMs = 0;
     pendingEvents = [];
-    const { width, height, shelves } = game.layout;
-    post({
-      type: 'WORLD_LAYOUT',
-      world: {
-        width,
-        height,
-        tiles: tileKinds(game.layout),
-        shelves: shelves.map(({ productId, tile }) => ({ productId, tile })),
-      },
-    });
+    postWorld(game);
     applyVisibility(game);
     uiDirty = true;
     renderDirty = true;
@@ -180,7 +189,7 @@ export function createSimLoop({ post, now, wallClock, devTools }: SimLoopOptions
 
   function keepCustomers(game: GameState): void {
     while (game.customers.length < keepAgents) {
-      spawnCustomer(game, drawProfile(game.rng.customers));
+      spawnCustomer(game, drawProfile(game));
     }
   }
 

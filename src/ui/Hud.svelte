@@ -87,6 +87,16 @@
         {id.hud.staff}
       </span>
     </button>
+    <button
+      aria-expanded={panel === 'business'}
+      aria-controls="side-panel"
+      class:primary={panel === 'business'}
+      onclick={() => onTogglePanel('business')}
+    >
+      <span class="icon" aria-hidden="true">{id.hudIcons.business}</span><span class="label">
+        {id.hud.business}
+      </span>
+    </button>
     <button onclick={onSave}>
       <span class="icon" aria-hidden="true">{id.hudIcons.save}</span><span class="label">
         {id.hud.save}

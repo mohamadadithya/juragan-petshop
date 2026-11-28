@@ -1,5 +1,6 @@
 import type { Command, RejectionReason } from '../commands';
 import type { ProductId } from '../content/products';
+import type { StageId } from '../content/stages';
 import type { RngState, RngStream } from './rng';
 
 // GameState is plain data only, so it serializes as-is (PLAN section 2).
@@ -79,7 +80,8 @@ export interface PendingOrder {
   arrivalDay: number;
 }
 
-export type LedgerKind = 'STOCK_PURCHASE' | 'SALE' | 'RENT' | 'OPERATING_COST' | 'WAGE';
+export type LedgerKind =
+  'STOCK_PURCHASE' | 'SALE' | 'RENT' | 'OPERATING_COST' | 'WAGE' | 'RENOVATION';
 
 export interface LedgerEntry {
   tick: number;
@@ -204,6 +206,12 @@ export interface GameState {
   seed: number;
   tick: number;
   status: 'running' | 'bankrupt';
+  /** Index into `stages` in content: 0 = kiosk. */
+  stage: number;
+  /** All sales revenue so far, for the stage requirements. */
+  cumulativeRevenue: number;
+  /** Highest stage index already announced as available, so it is announced once. */
+  announcedStage: number;
   shopName: string;
   people: Person[];
   /** Hiring list, drawn again every night (PLAN section 6). */
@@ -238,4 +246,6 @@ export type SimEvent =
   | { type: 'CUSTOMER_LEFT_ANGRY'; customerId: number; customerName: string }
   | { type: 'COMMAND_REJECTED'; command: Command; reason: RejectionReason }
   | { type: 'DAY_ENDED'; report: DayReport }
+  | { type: 'STAGE_AVAILABLE'; stage: StageId }
+  | { type: 'STAGE_UNLOCKED'; stage: StageId }
   | { type: 'BANKRUPT' };

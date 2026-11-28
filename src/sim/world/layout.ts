@@ -1,5 +1,6 @@
 import type { MapDefinition } from '../content/maps';
-import type { Layout } from '../core/types';
+import { itemAt } from '../core/array';
+import type { Layout, ShelfPoint } from '../core/types';
 
 export const TILE = {
   VOID: 0,
@@ -12,6 +13,7 @@ export const TILE = {
   QUEUE: 7,
   WAREHOUSE: 8,
   BREAK: 9,
+  STAFF_FLOOR: 10,
 } as const;
 
 export type TileKind = keyof typeof TILE;
@@ -36,6 +38,7 @@ const TILE_BY_CHAR: Record<string, number> = {
   Q: TILE.QUEUE,
   G: TILE.WAREHOUSE,
   R: TILE.BREAK,
+  ',': TILE.STAFF_FLOOR,
 };
 
 const WALKABLE: ReadonlySet<number> = new Set([
@@ -44,6 +47,7 @@ const WALKABLE: ReadonlySet<number> = new Set([
   TILE.QUEUE,
   TILE.CASHIER,
   TILE.BREAK,
+  TILE.STAFF_FLOOR,
 ]);
 
 export const tileIndex = (layout: Pick<Layout, 'width'>, x: number, y: number) =>
@@ -89,6 +93,11 @@ function walkableNeighbour(layout: Layout, tile: number): number | undefined {
   return neighbours(layout, tile).find((neighbour) => isWalkable(layout, neighbour));
 }
 
+/** Where customers stand to browse a shelf: plain floor only, never a queue slot or the door. */
+function shelfAccessTile(layout: Layout, shelf: number): number | undefined {
+  return neighbours(layout, shelf).find((neighbour) => layout.tiles[neighbour] === TILE.FLOOR);
+}
+
 /** Each counter with the cashier spot behind it and the queue tile in front of it. */
 function registersOf(layout: Layout): Layout['registers'] {
   return tilesOf(layout.tiles, TILE.COUNTER).map((counter) => {
@@ -102,20 +111,22 @@ function registersOf(layout: Layout): Layout['registers'] {
   });
 }
 
-/** Turns a map definition into a layout with its points of interest. Missing points are -1. */
-export function parseLayout(map: MapDefinition): Layout {
-  const height = map.rows.length;
-  const width = map.rows[0]?.length ?? 0;
-  const chars = map.rows.join('');
-  if (map.rows.some((row) => row.length !== width)) throw new Error('Map rows differ in length');
+export interface ShelfPlacement {
+  tile: number;
+  productId: ShelfPoint['productId'];
+}
 
-  const tiles = [...chars].map((char) => {
-    const tile = TILE_BY_CHAR[char];
-    if (tile === undefined) throw new Error(`Unknown map character "${char}"`);
-    return tile;
-  });
+/** A layout with its points of interest, from tile codes and the product on each shelf tile.
+ *  Missing points are -1. */
+export function buildLayout(
+  width: number,
+  height: number,
+  tiles: number[],
+  placements: readonly ShelfPlacement[],
+  version: number,
+): Layout {
   const layout: Layout = {
-    version: 1,
+    version,
     width,
     height,
     tiles,
@@ -126,29 +137,99 @@ export function parseLayout(map: MapDefinition): Layout {
     warehouse: -1,
     breakSpots: tilesOf(tiles, TILE.BREAK),
   };
-
-  const shelfTiles = tilesOf(tiles, TILE.SHELF);
-  if (shelfTiles.length !== map.shelfProducts.length) {
-    throw new Error('Every shelf tile needs exactly one product');
-  }
   // Stock is kept per product, so each product may have only one shelf.
-  if (new Set(map.shelfProducts).size !== map.shelfProducts.length) {
+  const productIds = placements.map((placement) => placement.productId);
+  if (new Set(productIds).size !== productIds.length) {
     throw new Error('Each product may appear on a shelf only once');
   }
-  layout.shelves = shelfTiles.map((tile, index) => {
-    const access = walkableNeighbour(layout, tile);
-    const productId = map.shelfProducts[index];
-    if (access === undefined || productId === undefined) {
-      throw new Error(`Shelf at tile ${tile} has no walkable access tile`);
-    }
-    return { productId, tile, access };
-  });
+  layout.shelves = [...placements]
+    .sort((a, b) => a.tile - b.tile)
+    .map(({ tile, productId }) => {
+      const access = shelfAccessTile(layout, tile);
+      if (access === undefined) throw new Error(`Shelf at tile ${tile} has no floor next to it`);
+      return { productId, tile, access };
+    });
   layout.registers = registersOf(layout);
   const firstCounter = layout.registers[0]?.counter;
   if (firstCounter !== undefined) layout.queue = queueInOrder(layout, firstCounter);
   const warehouseTile = tiles.indexOf(TILE.WAREHOUSE);
   if (warehouseTile >= 0) layout.warehouse = walkableNeighbour(layout, warehouseTile) ?? -1;
   return layout;
+}
+
+/** Turns a map definition into a layout with its points of interest. Missing points are -1. */
+export function parseLayout(map: MapDefinition, version = 1): Layout {
+  const height = map.rows.length;
+  const width = map.rows[0]?.length ?? 0;
+  if (map.rows.some((row) => row.length !== width)) throw new Error('Map rows differ in length');
+  const tiles = [...map.rows.join('')].map((char) => {
+    const tile = TILE_BY_CHAR[char];
+    if (tile === undefined) throw new Error(`Unknown map character "${char}"`);
+    return tile;
+  });
+  const shelfTiles = tilesOf(tiles, TILE.SHELF);
+  if (shelfTiles.length !== map.shelfProducts.length) {
+    throw new Error('Every shelf tile needs exactly one product');
+  }
+  const placements = shelfTiles.map((tile, index) => ({
+    tile,
+    productId: itemAt(map.shelfProducts, index),
+  }));
+  return buildLayout(width, height, tiles, placements, version);
+}
+
+/** Every place people must reach: shelves, queue, registers, warehouse and break spots. */
+function pointsOfInterest(layout: Layout): number[] {
+  return [
+    ...layout.shelves.map((shelf) => shelf.access),
+    ...layout.queue,
+    ...layout.registers.flatMap((register) => [register.cashier, register.service]),
+    ...(layout.warehouse >= 0 ? [layout.warehouse] : []),
+    ...layout.breakSpots,
+  ];
+}
+
+/** True when every point of interest can be walked to from the door. */
+export function isFullyConnected(layout: Layout): boolean {
+  const reached = new Set([layout.door]);
+  const open = [layout.door];
+  for (let tile = open.pop(); tile !== undefined; tile = open.pop()) {
+    for (const next of neighbours(layout, tile)) {
+      if (reached.has(next) || !isWalkable(layout, next)) continue;
+      reached.add(next);
+      open.push(next);
+    }
+  }
+  return pointsOfInterest(layout).every((tile) => reached.has(tile));
+}
+
+export type ShelfMoveRejection = 'INVALID_TILE' | 'PATH_BLOCKED';
+
+/**
+ * The layout with the shelf of `productId` moved onto `target`, a free floor tile. Rejected when
+ * the shelf would have no access tile, or anyone could no longer reach a point of interest.
+ */
+export function moveShelf(
+  layout: Layout,
+  productId: string,
+  target: number,
+): Layout | ShelfMoveRejection {
+  const shelf = layout.shelves.find((item) => item.productId === productId);
+  if (!shelf || layout.tiles[target] !== TILE.FLOOR) return 'INVALID_TILE';
+  const tiles = [...layout.tiles];
+  tiles[shelf.tile] = TILE.FLOOR;
+  tiles[target] = TILE.SHELF;
+  const placements = layout.shelves.map((item) => ({
+    tile: item === shelf ? target : item.tile,
+    productId: item.productId,
+  }));
+  // Every shelf, also one whose only access tile the moved shelf now covers, needs access.
+  const probe: Layout = { ...layout, tiles };
+  if (placements.some((item) => shelfAccessTile(probe, item.tile) === undefined)) {
+    return 'PATH_BLOCKED';
+  }
+  const moved = buildLayout(layout.width, layout.height, tiles, placements, layout.version + 1);
+  return isFullyConnected(moved) ? moved : 'PATH_BLOCKED';
 }
 
 /** Where people stand to use the shelf of `productId`. */

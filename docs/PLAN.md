@@ -236,13 +236,17 @@ MVP berisi satu kios, lima produk, pembeli, harga, stok, dan laporan harian. Sem
 
 **Progresi (Fase 5)**
 
-| Tahap | Syarat buka | Yang terbuka |
-| --- | --- | --- |
-| 1. Kios | awal permainan | 5 produk, pemilik sebagai kasir |
-| 2. Toko | omzet kumulatif Rp 50 juta dan reputasi ≥ 50 | rak tambahan, produk baru, edit layout |
-| 3. Grooming | omzet kumulatif Rp 150 juta | layanan mandi dan potong bulu, peran groomer |
-| 4. Penitipan | reputasi ≥ 65 | kandang titipan, peran perawat, skor kesejahteraan |
-| 5. Klinik | omzet kumulatif Rp 500 juta | dokter hewan sewaan, layanan vaksin |
+| Tahap | Syarat buka | Biaya renovasi | Yang terbuka |
+| --- | --- | --- | --- |
+| 1. Kios | awal permainan | – | 5 produk, pemilik sebagai kasir |
+| 2. Toko | omzet kumulatif Rp 40 juta dan reputasi ≥ 45 (diturunkan dari Rp 50 juta dan ≥ 50 agar bot Wajar membuka Toko di hari 8–14) | Rp 5.000.000 | area toko lebih luas, 4 produk baru dengan raknya, edit layout |
+| 3. Grooming | omzet kumulatif Rp 150 juta | Rp 10.000.000 | layanan mandi dan potong bulu, peran groomer |
+| 4. Penitipan | reputasi ≥ 65 | Rp 15.000.000 | kandang titipan, peran perawat, skor kesejahteraan |
+| 5. Klinik | omzet kumulatif Rp 500 juta | Rp 30.000.000 | dokter hewan sewaan, layanan vaksin (versi minimal) |
+
+- Tahap dibuka berurutan. Syarat yang terpenuhi membuka pilihan renovasi (toast dan kartu milestone); pemain lalu membayar renovasi lewat ledger dengan command `BUY_UPGRADE`.
+- Renovasi dan edit layout hanya bisa dilakukan saat toko tutup (persiapan atau malam), supaya tidak ada agen yang sedang berjalan saat peta berubah.
+- Produk baru di tahap Toko (harga beli / harga jual acuan / isi pak): pakan kucing basah sachet (Rp 5.000 / Rp 8.000 / 24), shampo hewan (Rp 22.000 / Rp 35.000 / 10), vitamin hewan (Rp 30.000 / Rp 45.000 / 10), kalung dan tali (Rp 25.000 / Rp 40.000 / 10). Setiap produk tetap punya satu rak. Sebelum Toko dibuka, produk ini terkunci dan tidak dicari pembeli.
 
 Perekrutan karyawan (kasir dan stocker) terbuka sejak Fase 4 tanpa syarat tahap.
 
@@ -352,7 +356,7 @@ Dua jalur keluar tanpa transaksi (pergi tanpa beli dan pergi kesal) adalah sinya
 - Kandidat (Fase 4): 3 per peran, diganti setiap malam. Kecepatan jalan 1,0–1,5 tile per menit; gaji dasar kasir Rp 80.000 dan stocker Rp 70.000 per hari, naik sampai 30% untuk yang tercepat. Maksimal 10 karyawan.
 - Gaji dipotong lewat ledger setiap akhir hari, dengan nama karyawan di entri. Karyawan yang dipecat saat toko buka tetap dibayar untuk hari itu; dipecat malam hari tidak dibayar lagi.
 - Pemilik selalu melayani di kasir 1 dan tidak punya energi. Kasir yang direkrut menjaga kasir 2; petugas stok menunggu di gudang. Karyawan `IDLE` kembali ke posnya.
-- Peta Fase 4: kasir kedua di sebelah kasir pertama, dan ruang belakang berisi gudang dan tempat istirahat.
+- Peta Fase 4: kasir kedua di sebelah kasir pertama, dan ruang belakang berisi gudang dan tempat istirahat. Sejak Fase 5 lantai ruang belakang adalah "lantai staf": bisa dilalui, tetapi rak tidak boleh ditaruh di sana.
 - State: `IDLE → MOVING → WORKING → IDLE`. Energi turun 0,2 per menit selama memegang job; di bawah 20 karyawan masuk `BREAK` di tempat istirahat (naik 1 per menit) sampai energi 80. Kasir hanya meninggalkan kasir saat tidak ada pembeli yang sedang membayar. Energi penuh lagi setiap pagi.
 - Job dibuat oleh sistem: `RESTOCK(shelf)` saat stok rak < 30% kapasitas dan gudang punya stok; `SERVE_CHECKOUT` saat ada antrean; `GROOM(pet)`; `CARE(pet)`.
 - Penugasan setiap tick: job diurutkan menurut prioritas lalu umur, diberikan ke karyawan `IDLE` berperan cocok dengan jarak terpendek. Prioritas naik seiring umur job (aging) agar tidak ada job yang terabaikan.
@@ -494,9 +498,11 @@ DoD:
 
 ### Fase 5 — Progresi dan konten (±3–4 minggu)
 
-- [ ] Sistem unlock sesuai tabel progresi (bagian 6) + layar milestone.
+Dikirim dalam 7 PR berurutan, masing-masing di-review dan di-merge: (1) progresi, Toko, dan edit layout; (2) grooming; (3) penitipan dan kesejahteraan; (4) pelanggan tetap; (5) event; (6) bursa karyawan; (7) Klinik minimal, bot Ekspansif, balancing, dan bukti DoD.
+
+- [ ] Sistem unlock sesuai tabel progresi (bagian 6), dengan renovasi berbayar + layar milestone.
 - [ ] Edit layout: tambah dan pindah rak di grid, dengan validasi jalur pintu–kasir tetap ada.
-- [ ] Grooming + groomer; penitipan + perawat + skor kesejahteraan.
+- [ ] Grooming + groomer; penitipan + perawat + skor kesejahteraan; Klinik minimal (dokter hewan sewaan, vaksin).
 - [ ] Pelanggan tetap: promosi dari pembeli biasa, kunjungan rutin, loyalitas, panel "Pelanggan tetap", penanda di atas kepala.
 - [ ] Event: Lebaran, musim hujan, kenaikan harga supplier, pesaing.
 - [ ] Bursa karyawan: lowongan per saluran, profil kandidat (deskripsi, atribut, pengalaman, kelebihan, kekurangan, gaji), cek referensi, dan layar "Cari karyawan" dengan saring dan urut (bagian 6).
@@ -582,7 +588,7 @@ Logika game dites tanpa browser, dan keseimbangan ekonomi diukur oleh bot yang m
 **Bot balancing** (`tests/balance/bots.ts`)
 
 - Pasif: tidak pernah restock.
-- Wajar: harga acuan, restock saat stok < 30%, sampai kapasitas rak (tanpa stok gudang dan tanpa karyawan, jadi pemilik yang mengisi rak setiap pagi).
+- Wajar: harga acuan, restock saat stok < 30%, sampai kapasitas rak (tanpa stok gudang, jadi pemilik yang mengisi rak setiap pagi). Membayar renovasi tahap berikutnya saat syaratnya terpenuhi dan uang masih tersisa Rp 2 juta, dan merekrut 1 kasir termurah setelah Toko dibuka (Fase 5). Serakah dan Murah berperilaku sama, hanya harganya berbeda.
 - Serakah: harga 2× acuan.
 - Murah: harga 0,8× acuan.
 - Ekspansif (Fase 5): membeli upgrade secepat mungkin.

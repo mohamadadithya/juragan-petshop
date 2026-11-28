@@ -27,6 +27,10 @@ const PRODUCT_COLORS: Record<ProductId, number> = {
   'pet-snack': 0xd16b8a,
   'dog-dry-food-1kg': 0xb07a45,
   'pet-toy': 0x72b356,
+  'wet-cat-food': 0x8e6cc4,
+  'pet-shampoo': 0x4fb3b0,
+  'pet-vitamins': 0xe2b33c,
+  'collar-leash': 0xd2553f,
 };
 
 export type VisibleEmote = Exclude<RenderAgent['emote'], 'none'>;
@@ -216,6 +220,54 @@ const PRODUCT_ART: Record<ProductId, (graphics: Graphics) => void> = {
       color: 0xf2d45c,
       width: 1.6,
     });
+  },
+  // A flat sachet with a fish.
+  'wet-cat-food': (graphics) => {
+    graphics
+      .roundRect(-6, -11, 12, 11, 1.5)
+      .fill(PRODUCT_COLORS['wet-cat-food'])
+      .stroke(SOFT_OUTLINE)
+      .rect(-6, -11, 12, 2)
+      .fill({ color: INK, alpha: 0.18 })
+      .ellipse(-0.6, -5, 2.2, 1.3)
+      .fill(LABEL)
+      .poly([1.2, -5, 3.2, -6.5, 3.2, -3.5])
+      .fill(LABEL);
+  },
+  // A bottle with a cap and a drop on the label.
+  'pet-shampoo': (graphics) => {
+    graphics
+      .roundRect(-4.5, -16, 9, 16, 2.5)
+      .fill(PRODUCT_COLORS['pet-shampoo'])
+      .stroke(SOFT_OUTLINE)
+      .roundRect(-2, -19.5, 4, 4, 1)
+      .fill(0x2f7f7c)
+      .rect(-3.5, -11, 7, 6)
+      .fill(LABEL)
+      .circle(0, -7.4, 1.3)
+      .fill(PRODUCT_COLORS['pet-shampoo']);
+  },
+  // A small jar with a white lid and a cross.
+  'pet-vitamins': (graphics) => {
+    graphics
+      .roundRect(-4.5, -12, 9, 12, 1.5)
+      .fill(PRODUCT_COLORS['pet-vitamins'])
+      .stroke(SOFT_OUTLINE)
+      .roundRect(-5, -14.5, 10, 3, 1)
+      .fill(LABEL)
+      .rect(-0.8, -9, 1.6, 5)
+      .rect(-2.5, -7.3, 5, 1.6)
+      .fill(LABEL);
+  },
+  // A coiled collar with a buckle.
+  'collar-leash': (graphics) => {
+    graphics
+      .ellipse(0, 0, 5.5, 2)
+      .fill({ color: 0x000000, alpha: 0.15 })
+      .circle(0, -6, 5.5)
+      .stroke({ color: PRODUCT_COLORS['collar-leash'], width: 2.6 })
+      .rect(3.6, -7.5, 3, 3)
+      .fill(0xd9c26a);
   },
 };
 

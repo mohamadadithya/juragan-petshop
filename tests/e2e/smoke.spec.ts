@@ -1,4 +1,7 @@
 import { expect, test } from '@playwright/test';
+import { createGame } from '@/sim';
+import { stages } from '@/sim/content/stages';
+import { encodeSave } from '@/worker/saveFile';
 
 // PLAN Phase 2 DoD: start a game, buy stock, run 1 day at 4x, the daily report appears.
 test('plays the first day and shows the daily report', async ({ page }) => {
@@ -204,4 +207,50 @@ test('hires, renames and fires an employee', async ({ page }) => {
   await employee.getByRole('button', { name: 'Pecat' }).click();
   await employee.getByRole('button', { name: 'Yakin pecat?' }).click();
   await expect(panel).toContainText('0/10 orang');
+});
+
+// PLAN Phase 5: a save that meets the shop requirements; renovate it from the business panel.
+test('renovates the kiosk into a shop and lists the new products', async ({ page }) => {
+  const state = createGame({ seed: 5, ownerName: 'Budi', shopName: 'Toko Maju' });
+  state.cumulativeRevenue = stages[1].requires.cumulativeRevenue;
+  state.reputation = stages[1].requires.reputation + 10;
+  state.money = stages[1].renovationCost * 2;
+  const { file, listing } = encodeSave(state, 1);
+  await page.goto('./');
+  await page.evaluate(
+    ({ file, listing }) =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open('keyval-store');
+        open.onupgradeneeded = () => open.result.createObjectStore('keyval');
+        open.onsuccess = () => {
+          const store = open.result.transaction('keyval', 'readwrite').objectStore('keyval');
+          store.put(listing, 'save-summary:slot-1');
+          store.put(file, 'save:slot-1');
+          store.transaction.oncomplete = () => resolve();
+          store.transaction.onerror = () => reject(store.transaction.error);
+        };
+      }),
+    { file, listing },
+  );
+  await page.reload();
+  await page
+    .getByRole('listitem')
+    .filter({ hasText: 'Toko Maju' })
+    .getByRole('button', { name: 'Muat' })
+    .click();
+
+  await page.getByRole('button', { name: 'Usaha' }).click();
+  const panel = page.getByTestId('business-panel');
+  await expect(panel).toContainText('Tahap: Kios');
+  await panel.getByRole('button', { name: /^Renovasi/ }).click();
+  await expect(page.getByTestId('milestone')).toContainText('Toko dibuka!');
+  await page.getByTestId('milestone').getByRole('button', { name: 'Lanjut' }).click();
+  await expect(panel).toContainText('Tahap: Toko');
+
+  await panel.getByRole('button', { name: 'Atur rak' }).click();
+  await expect(panel).toContainText('Klik rak yang mau dipindah.');
+  await panel.getByRole('button', { name: 'Selesai' }).click();
+
+  await page.getByRole('button', { name: 'Stok' }).click();
+  await expect(page.getByTestId('stock-wet-cat-food')).toBeVisible();
 });

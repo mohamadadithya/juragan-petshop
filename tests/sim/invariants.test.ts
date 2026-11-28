@@ -1,10 +1,12 @@
 import fc from 'fast-check';
 import { expect, it } from 'vitest';
-import { createGame, hashState, step, type Command, type GameState } from '@/sim';
+import { applyCommands, createGame, hashState, step, type Command, type GameState } from '@/sim';
 import { employeesOf } from '@/sim/systems/people';
 import { expectAgentsOnWalkableTiles } from './helpers';
 import { products } from '@/sim/content/products';
+import { stages } from '@/sim/content/stages';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '@/sim/core/time';
+import { isFullyConnected } from '@/sim/world/layout';
 
 const DAYS = 2;
 /** Candidate and person ids that exist in the first two days (6 candidates a night). */
@@ -30,11 +32,30 @@ const command: fc.Arbitrary<Command> = fc.oneof(
   fc.record({ type: fc.constant('HIRE_STAFF' as const), candidateId: personId }),
   fc.record({ type: fc.constant('FIRE_STAFF' as const), personId }),
   fc.record({ type: fc.constant('RENAME_PERSON' as const), personId, name }),
+  fc.constant({ type: 'BUY_UPGRADE' as const }),
+  fc.record({
+    type: fc.constant('PLACE_FURNITURE' as const),
+    productId,
+    tile: fc.integer({ min: -1, max: 24 * 16 }),
+  }),
 );
-const schedule = fc.array(
-  fc.record({ tick: fc.integer({ min: 0, max: DAYS * TICKS_PER_DAY - 1 }), command }),
-  { maxLength: 40 },
+// Layout edits and renovations only work while the shop is closed: favour those ticks.
+const tick = fc.oneof(
+  fc.integer({ min: 0, max: DAYS * TICKS_PER_DAY - 1 }),
+  fc.constantFrom(0, TICKS_PER_DAY),
 );
+const schedule = fc.array(fc.record({ tick, command }), { maxLength: 40 });
+
+/** Half the runs start as a shop, so layout edits are allowed. The cash for the renovation is
+ *  added to the starting capital too, keeping invariant 2 (money = capital + ledger). */
+function openShop(state: GameState): void {
+  const shop = stages[1];
+  state.cumulativeRevenue = shop.requires.cumulativeRevenue;
+  state.reputation = shop.requires.reputation;
+  state.money += shop.renovationCost;
+  state.startingCapital += shop.renovationCost;
+  applyCommands(state, [{ type: 'BUY_UPGRADE' }]);
+}
 
 // PLAN section 10, invariants 1-8 (9 is covered by the customerName tests).
 const MAX_VISIT_MINUTES = 120;
@@ -62,6 +83,8 @@ function checkInvariants(state: GameState): void {
     employeesOf(state).every((employee) => employee.energy >= 0 && employee.energy <= 100),
   ).toBe(true);
   expectAgentsOnWalkableTiles(state);
+  // Layout edits never cut anyone off from a shelf, the queue, a register or the back room.
+  expect(isFullyConnected(state.layout)).toBe(true);
 }
 
 /** PLAN Phase 4 DoD: no job waits more than 60 game minutes while an idle employee with the
@@ -80,25 +103,31 @@ function expectNoJobLeftWaiting(state: GameState): void {
 
 it('holds every invariant under random seeds and commands', { timeout: 60_000 }, () => {
   fc.assert(
-    fc.property(fc.integer({ min: 0, max: 2 ** 32 - 1 }), schedule, (seed, commands) => {
-      const state = createGame({ seed, ownerName: 'Uji', shopName: 'Toko Uji' });
-      const firstSeen = new Map<number, number>();
-      while (state.tick < DAYS * TICKS_PER_DAY) {
-        const due = commands
-          .filter((entry) => entry.tick === state.tick)
-          .map((entry) => entry.command);
-        step(state, due);
-        expectNoJobLeftWaiting(state);
-        // Invariant 5: every customer who walks in walks out within 120 game minutes.
-        for (const customer of state.customers) {
-          if (!firstSeen.has(customer.id)) firstSeen.set(customer.id, state.tick);
-          expect(state.tick - (firstSeen.get(customer.id) ?? state.tick)).toBeLessThanOrEqual(
-            MAX_VISIT_MINUTES,
-          );
+    fc.property(
+      fc.integer({ min: 0, max: 2 ** 32 - 1 }),
+      fc.boolean(),
+      schedule,
+      (seed, asShop, commands) => {
+        const state = createGame({ seed, ownerName: 'Uji', shopName: 'Toko Uji' });
+        if (asShop) openShop(state);
+        const firstSeen = new Map<number, number>();
+        while (state.tick < DAYS * TICKS_PER_DAY) {
+          const due = commands
+            .filter((entry) => entry.tick === state.tick)
+            .map((entry) => entry.command);
+          step(state, due);
+          expectNoJobLeftWaiting(state);
+          // Invariant 5: every customer who walks in walks out within 120 game minutes.
+          for (const customer of state.customers) {
+            if (!firstSeen.has(customer.id)) firstSeen.set(customer.id, state.tick);
+            expect(state.tick - (firstSeen.get(customer.id) ?? state.tick)).toBeLessThanOrEqual(
+              MAX_VISIT_MINUTES,
+            );
+          }
+          if (state.tick % TICKS_PER_HOUR === 0) checkInvariants(state);
         }
-        if (state.tick % TICKS_PER_HOUR === 0) checkInvariants(state);
-      }
-    }),
+      },
+    ),
     { numRuns: 1000 },
   );
 });

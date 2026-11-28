@@ -1,4 +1,5 @@
 import { createUiSnapshot, drawCandidates, type GameState } from '../sim';
+import { products } from '../sim/content/products';
 import { STARTING_MAP } from '../sim/content/maps';
 import { parseLayout } from '../sim/world/layout';
 import { SCHEMA_VERSION, type SaveFile, type SaveListing } from './protocol';
@@ -74,6 +75,40 @@ const MIGRATIONS: Record<number, (save: VersionedSave) => VersionedSave> = {
     // The hiring list comes from the save's own `people` stream, as in a new game.
     drawCandidates(migrated as unknown as GameState);
     return { ...save, schemaVersion: 4, state: migrated };
+  },
+  // Phase 5: progression stages and the shop products (locked until the shop stage).
+  4: (save) => {
+    const ledger: { kind?: unknown; amount?: unknown }[] = Array.isArray(save.state.ledger)
+      ? save.state.ledger
+      : [];
+    const inventory: Record<string, unknown>[] = Array.isArray(save.state.inventory)
+      ? save.state.inventory
+      : [];
+    const known = new Set(inventory.map((stock) => stock.productId));
+    const added = products
+      .filter((product) => !known.has(product.id))
+      .map((product) => ({
+        productId: product.id,
+        shelf: 0,
+        warehouse: 0,
+        price: product.referencePrice,
+      }));
+    return {
+      ...save,
+      schemaVersion: 5,
+      state: {
+        ...save.state,
+        stage: 0,
+        // The ledger holds every sale, so the cumulative revenue is exact.
+        cumulativeRevenue: ledger
+          .filter((entry) => entry.kind === 'SALE' && typeof entry.amount === 'number')
+          .reduce((sum, entry) => sum + Number(entry.amount), 0),
+        announcedStage: 0,
+        inventory: [...inventory, ...added],
+        // Same tiles, but the back room became staff floor where no shelf may go.
+        layout: parseLayout(STARTING_MAP),
+      },
+    };
   },
 };
 
