@@ -12,7 +12,7 @@ Targets: `docs/PLAN.md` section 8. Every number is measured twice: normal, and w
 
 ## Measurements
 
-| Date       | Phase | Commit   | Metric                                                                                     | Normal   | 4× throttle | Target    | Notes               |
-| ---------- | ----- | -------- | ------------------------------------------------------------------------------------------ | -------- | ----------- | --------- | ------------------- |
-| 2026-11-28 | 1     | 4b333a9  | Simulasi headless 365 hari, mode agregat (`pnpm simulate --days 365 --bot fair`, seed 1–3) | 28–32 ms | –           | ≤ 2 detik | Node, bukan browser |
-| 2026-11-28 | 1     | (tuning) | Sama, setelah modal Rp 2,5 juta dan rak 50 (lebih banyak transaksi)                        | 51–59 ms | –           | ≤ 2 detik | Node, bukan browser |
+| Date       | Phase | Commit  | Metric                                                                                     | Normal   | 4× throttle | Target    | Notes               |
+| ---------- | ----- | ------- | ------------------------------------------------------------------------------------------ | -------- | ----------- | --------- | ------------------- |
+| 2026-11-28 | 1     | 4b333a9 | Simulasi headless 365 hari, mode agregat (`pnpm simulate --days 365 --bot fair`, seed 1–3) | 28–32 ms | –           | ≤ 2 detik | Node, bukan browser |
+| 2026-11-28 | 1     | 36f17e8 | Sama, setelah modal Rp 2,5 juta dan rak 50 (lebih banyak transaksi)                        | 51–59 ms | –           | ≤ 2 detik | Node, bukan browser |

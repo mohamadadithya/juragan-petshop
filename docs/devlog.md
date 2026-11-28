@@ -18,7 +18,7 @@
   - Mode agregat mengambil sampel pembeli per jam (Poisson, lalu daftar keinginan, sensitivitas harga, dan antrean satu kasir), supaya stok tetap bilangan bulat.
   - Kepuasan per item: dibeli 1, kemahalan 0,5, rak kosong 0; pergi kesal 0; hari tanpa pembeli tidak mengubah reputasi.
   - Pesanan supplier dibayar saat dipesan, tiba pukul 08.00 esok hari; rak awal kosong; hari 1 = Senin.
-- Bukti DoD: hash identik setelah 90 hari; invarian 1, 2, 3, 6, 7 lulus fast-check 1.000 run; coverage `src/sim` 98,17% lines; 365 hari headless 51–59 ms.
+- Bukti DoD: hash identik setelah 90 hari; invarian 1, 2, 3, 6, 7, 8 lulus fast-check 1.000 run (4, 5, 9 baru berlaku di Fase 3 dan 5); coverage `src/sim` 99,11% lines; 365 hari headless 51–59 ms.
 - Balancing (median 20 seed, 60 hari). Dengan angka awal PLAN, Pasif baru bangkrut di hari 60, Serakah tidak pernah bangkrut, dan reputasi Wajar jatuh ke 1,2 karena rak 20 selalu kosong. Grid modal 2–3 juta × rak 30–60 diuji:
   - Rak 45 dan 60: Serakah terburuk baru bangkrut di hari 35 dan 40.
   - Rak 55: reputasi Wajar mentok di 100.
@@ -27,3 +27,11 @@
 - Pita "pergi kesal 5–15%" ditunda ke Fase 3: kasir tunggal di mode agregat hampir tidak pernah penuh (0–2% di semua kombinasi yang diuji).
 - Catatan ke depan: dengan angka ini bot Wajar mencapai syarat unlock Toko (omzet Rp 50 juta + reputasi ≥ 50) di hari 13–20, median 17. Target Fase 5 hari 8–14, jadi perlu tuning di sana.
 - 3 hal yang perlu diperhatikan di Fase 2: bot Murah (0,8×) bangkrut karena margin terlalu tipis; Serakah bisa bangkrut secepat hari 3 karena modal habis untuk stok awal; harga pokok memakai harga supplier saat ini (shortcut sampai event harga supplier di Fase 5).
+- Code review PR #1 (`/code-review high`) menemukan 8 masalah, semuanya valid dan diperbaiki di `bf74fc1` dengan test lebih dulu:
+  - command dengan `type` tak dikenal kini ditolak (`UNKNOWN_COMMAND`);
+  - rak habis baru dicatat setelah transaksi, bukan saat pembeli kesal mengembalikan unit terakhir;
+  - penjualan dicatat di tick awal jam sehingga ledger urut tick (command di tengah jam berlaku jam berikutnya);
+  - biaya harian dicatat di tick hari yang ditutup, dan kasir dikosongkan saat buka;
+  - `weightedIndex` melempar error bila tidak ada bobot positif;
+  - pakai ulang `hourOf` dan pack size produk, serta import lewat barrel `@sim`.
+    Hasil `pnpm balance` tidak berubah.

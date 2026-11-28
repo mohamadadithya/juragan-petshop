@@ -24,7 +24,7 @@ const schedule = fc.array(
   { maxLength: 30 },
 );
 
-// PLAN section 10, invariants 1, 2, 3, 6 and 7 (the others arrive with agents and staff).
+// PLAN section 10, invariants 1, 2, 3, 6, 7 and 8 (4, 5 and 9 arrive with agents and regulars).
 function checkInvariants(state: GameState): void {
   const quantities = [
     ...state.inventory.map((stock) => stock.shelf),
@@ -38,6 +38,9 @@ function checkInvariants(state: GameState): void {
   expect(state.inventory.every((stock) => Number.isSafeInteger(stock.price))).toBe(true);
   expect(state.reputation >= 0 && state.reputation <= 100).toBe(true);
   expect(() => hashState(state)).not.toThrow();
+  const names = state.people.map((person) => person.name);
+  expect(names.every((name) => name.trim().length > 0)).toBe(true);
+  expect(new Set(names).size).toBe(names.length);
 }
 
 it('holds every invariant under random seeds and commands', () => {
