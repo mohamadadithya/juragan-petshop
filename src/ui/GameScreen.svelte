@@ -5,38 +5,42 @@
   import DayReportCard from './DayReportCard.svelte';
   import Hud from './Hud.svelte';
   import SaveDialog from './SaveDialog.svelte';
+  import type { SidePanel } from './sidePanel';
+  import StaffPanel from './StaffPanel.svelte';
   import StockPanel from './StockPanel.svelte';
   import TodayCard from './TodayCard.svelte';
   import WorldView from './WorldView.svelte';
 
   let saving = $state(false);
-  let stockOpen = $state(true);
+  let panel = $state<SidePanel | null>('stock');
   let hud: HTMLElement | undefined = $state();
-  let stock: HTMLElement | undefined = $state();
+  let side: HTMLElement | undefined = $state();
   let viewport = $state({ width: 0, height: 0 });
   let hudHeight = $state(0);
-  let stockSize = $state({ width: 0, height: 0 });
+  let sideSize = $state({ width: 0, height: 0 });
 
   const hudBottom = $derived((hud?.offsetTop ?? 0) + hudHeight);
-  const panelIsSheet = $derived(stockSize.width > viewport.width * 0.6);
+  const panelIsSheet = $derived(sideSize.width > viewport.width * 0.6);
   let sheetChecked = false;
 
   // On narrow screens the panel is a sheet over half the world: start with it closed.
   $effect(() => {
-    if (sheetChecked || stockSize.width === 0) return;
+    if (sheetChecked || sideSize.width === 0) return;
     sheetChecked = true;
-    if (panelIsSheet) stockOpen = false;
+    if (panelIsSheet) panel = null;
   });
+
+  const togglePanel = (next: SidePanel) => (panel = panel === next ? null : next);
 
   // The world fills the screen under the UI: tell the renderer what the UI covers, so the
   // shop is framed in the visible part. A wide panel sits on the right; on narrow screens it
   // becomes a sheet at the bottom (see the media query below).
   $effect(() => {
-    const panelOpen = stockOpen && stock !== undefined;
+    const panelOpen = panel !== null && side !== undefined;
     game.setWorldInsets({
       top: hudBottom,
-      right: panelOpen && !panelIsSheet ? viewport.width - (stock?.offsetLeft ?? 0) : 0,
-      bottom: panelOpen && panelIsSheet ? viewport.height - (stock?.offsetTop ?? 0) : 0,
+      right: panelOpen && !panelIsSheet ? viewport.width - (side?.offsetLeft ?? 0) : 0,
+      bottom: panelOpen && panelIsSheet ? viewport.height - (side?.offsetTop ?? 0) : 0,
       left: 0,
     });
   });
@@ -52,27 +56,26 @@
     </div>
 
     <div class="hud-layer" bind:this={hud} bind:clientHeight={hudHeight}>
-      <Hud
-        {snapshot}
-        {stockOpen}
-        onToggleStock={() => (stockOpen = !stockOpen)}
-        onSave={() => (saving = true)}
-      />
+      <Hud {snapshot} {panel} onTogglePanel={togglePanel} onSave={() => (saving = true)} />
     </div>
 
-    {#if stockOpen}
+    {#if panel}
       <aside
-        class="stock-layer"
-        bind:this={stock}
-        bind:clientWidth={stockSize.width}
-        bind:clientHeight={stockSize.height}
-        id="stock-panel"
+        class="side-layer"
+        bind:this={side}
+        bind:clientWidth={sideSize.width}
+        bind:clientHeight={sideSize.height}
+        id="side-panel"
       >
-        <StockPanel {snapshot} />
+        {#if panel === 'stock'}
+          <StockPanel {snapshot} />
+        {:else}
+          <StaffPanel {snapshot} />
+        {/if}
       </aside>
     {/if}
 
-    {#if !(stockOpen && panelIsSheet)}
+    {#if !(panel && panelIsSheet)}
       <div class="today-layer">
         <TodayCard {snapshot} />
       </div>
@@ -111,7 +114,7 @@
 
   /* Floating layers let clicks through to the world except on their own cards. */
   .hud-layer,
-  .stock-layer,
+  .side-layer,
   .today-layer,
   .report-layer {
     position: absolute;
@@ -119,7 +122,7 @@
   }
 
   .hud-layer > :global(*),
-  .stock-layer > :global(*),
+  .side-layer > :global(*),
   .today-layer > :global(*),
   .report-layer > :global(*) {
     pointer-events: auto;
@@ -131,7 +134,7 @@
     right: var(--space-3);
   }
 
-  .stock-layer {
+  .side-layer {
     top: calc(var(--hud-bottom) + var(--space-2));
     right: var(--space-3);
     bottom: var(--space-3);
@@ -140,7 +143,7 @@
     flex-direction: column;
   }
 
-  .stock-layer > :global(*) {
+  .side-layer > :global(*) {
     max-height: 100%;
     overflow: auto;
   }
@@ -165,7 +168,7 @@
   }
 
   @media (max-width: 760px) {
-    .stock-layer {
+    .side-layer {
       top: auto;
       left: var(--space-3);
       width: auto;

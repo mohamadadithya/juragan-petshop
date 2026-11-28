@@ -10,7 +10,7 @@ Web management game. Full spec: `docs/PLAN.md` — read it before starting any p
 - Every money change goes through the transaction ledger. Money is integer Rupiah.
 - Balancing numbers live only in `src/sim/content/` and `src/sim/config.ts`.
 - No dependency outside PLAN §3 without approval.
-- Code and identifiers in English; all player-facing text in Indonesian in `src/i18n/id.ts`.
+- Code and identifiers in English; all player-facing text in Indonesian in `src/i18n/` (UI in `id.ts`, story text in `story.id.ts` from Phase 6).
 - `src/sim`: write or update tests first, then implement.
 
 ## Code quality

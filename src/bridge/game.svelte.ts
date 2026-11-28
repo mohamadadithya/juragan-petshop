@@ -32,6 +32,14 @@ const NOTICE_MS = 4000;
 /** How often the tooltip refreshes while the cursor rests on the same agent. */
 const HOVER_REFRESH_MS = 500;
 const MAX_NOTICES = 4;
+/** Longest an autosave write waits for the browser to be idle. */
+const AUTOSAVE_IDLE_TIMEOUT_MS = 2000;
+
+/** Runs `task` once the browser is idle, so it does not share a frame with the UI update. */
+function whenIdle(task: () => void, timeoutMs: number): void {
+  if ('requestIdleCallback' in window) requestIdleCallback(task, { timeout: timeoutMs });
+  else setTimeout(task, 0);
+}
 
 /** Worker messages and applied UI snapshots, read by the dev overlay (PLAN section 8). */
 export const counters = { workerMessages: 0, uiUpdates: 0 };
@@ -83,6 +91,8 @@ class GameStore {
   #lastFrame: ArrayBuffer | null = null;
   #worldInsets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
   #hoverRequest: { agentId: number; x: number; y: number; requestedAt: number } | null = null;
+  /** The end-of-day autosave, until it is written (see SAVE_DATA). */
+  #pendingAutosave: Extract<WorkerToMainMessage, { type: 'SAVE_DATA' }> | null = null;
 
   #send: SimWorker['send'] = (message) => {
     if (!this.#worker) {
@@ -90,9 +100,12 @@ class GameStore {
       this.#worker.onMessage(this.#receive);
       this.#worker.onError(this.#workerFailed);
       // PLAN section 7: a hidden tab switches the worker to the aggregate model.
-      document.addEventListener('visibilitychange', () =>
-        this.#send({ type: 'VISIBILITY', visible: document.visibilityState === 'visible' }),
-      );
+      document.addEventListener('visibilitychange', () => {
+        const visible = document.visibilityState === 'visible';
+        // The tab may be closing: do not leave the end-of-day autosave unwritten.
+        if (!visible) this.#flushAutosave();
+        this.#send({ type: 'VISIBILITY', visible });
+      });
     }
     this.#worker.send(message);
   };
@@ -130,12 +143,14 @@ class GameStore {
         this.#send({ type: 'REQUEST_SAVE', slot: 'autosave' });
         return;
       case 'SAVE_DATA':
-        writeSave(message.slot, message.file, message.listing)
-          .then(() => {
-            if (message.slot !== 'autosave')
-              this.#notify({ type: 'GAME_SAVED', slot: message.slot });
-          })
-          .catch(() => this.#notify({ type: 'SAVE_FAILED' }));
+        // The end-of-day autosave arrives with the daily report: the worker already froze its
+        // contents, so writing it can wait until the report is on screen.
+        if (message.slot === 'autosave') {
+          this.#pendingAutosave = message;
+          whenIdle(this.#flushAutosave, AUTOSAVE_IDLE_TIMEOUT_MS);
+          return;
+        }
+        this.#store(message);
         return;
       case 'PERF':
         this.perf = message.stats;
@@ -156,6 +171,24 @@ class GameStore {
       }
     }
   };
+
+  /** Writes the end-of-day autosave if it is still waiting for idle time. */
+  #flushAutosave = () => {
+    const pending = this.#pendingAutosave;
+    if (!pending) return;
+    this.#pendingAutosave = null;
+    this.#store(pending);
+  };
+
+  #store({ slot, file, listing }: Extract<WorkerToMainMessage, { type: 'SAVE_DATA' }>) {
+    writeSave(slot, file, listing)
+      .then(() => {
+        // The menu may have listed the slots before this (deferred) write finished.
+        if (this.screen === 'menu') void this.refreshSlots();
+        if (slot !== 'autosave') this.#notify({ type: 'GAME_SAVED', slot });
+      })
+      .catch(() => this.#notify({ type: 'SAVE_FAILED' }));
+  }
 
   #workerFailed = () => {
     this.#notify({ type: this.#starting ? 'LOAD_FAILED' : 'SIMULATION_FAILED' });
@@ -217,6 +250,9 @@ class GameStore {
   /** Dev builds only (the worker ignores it otherwise): keep a fixed crowd for measurements. */
   devKeepAgents = (count: number) => this.#send({ type: 'DEV_KEEP_AGENTS', count });
 
+  /** Dev builds only (the worker ignores it otherwise): hire this many staff for measurements. */
+  devHireStaff = (count: number) => this.#send({ type: 'DEV_HIRE_STAFF', count });
+
   dismiss = (id: number) => {
     this.notices = this.notices.filter((item) => item.id !== id);
   };
@@ -275,6 +311,8 @@ class GameStore {
   };
 
   quitToMenu = () => {
+    // The menu lists and loads saves: the autosave must be written first.
+    this.#flushAutosave();
     this.#send({ type: 'SET_SPEED', speed: 0 });
     this.screen = 'menu';
     this.report = null;

@@ -61,7 +61,7 @@ describe('simulateArrivals (aggregate mode)', () => {
   it('makes buyers leave angry and return items when the cashier is busy too long', () => {
     const state = newGame();
     fillShelves(state, 20);
-    state.cashierFreeAtTick = 1_000_000;
+    state.checkoutFreeAtTick = state.checkoutFreeAtTick.map(() => 1_000_000);
     const events = simulateDay(state);
     expect(state.today.customersLeftAngry).toBeGreaterThan(0);
     expect(state.today.customersBought).toBe(0);
@@ -76,7 +76,7 @@ describe('simulateArrivals (aggregate mode)', () => {
   it('does not report a stock-out when an angry customer puts the last unit back', () => {
     const state = newGame();
     fillShelves(state, 1);
-    state.cashierFreeAtTick = 1_000_000;
+    state.checkoutFreeAtTick = state.checkoutFreeAtTick.map(() => 1_000_000);
     const events = simulateDay(state);
     expect(state.inventory.every((stock) => stock.shelf === 1)).toBe(true);
     expect(state.today.stockedOut).toEqual([]);

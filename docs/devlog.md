@@ -202,3 +202,67 @@ Arahkan kursor ke seseorang untuk melihat nama dan apa yang sedang ia lakukan.
   - Ayunan langkah mengikuti jarak yang ditempuh, bukan jam dinding. Pembeli yang berdiri diam tidak lagi "berjalan di tempat", dan pembeli yang bergeser di antrean ikut melangkah.
 - **Papan nama di depan setiap rak:** nama pendek produk dan stok rak (`32/50`), merah saat rak kosong. Teks diambil dari `i18n/id.ts` dan diperbarui dari snapshot UI, jadi protokol worker tidak berubah.
 - **Test:** worker dan e2e kini memakai durasi hari yang baru (test e2e satu hari di 4x kini butuh ±45 detik).
+
+## Fase 4 — Karyawan dan job system (2026-11-28)
+
+**Yang dibangun**
+
+- **Nama karyawan:** nama depan + belakang Indonesia dari stream RNG `people`. Bila bentrok, nama diambil ulang sampai 10 kali, lalu diberi inisial pembeda. Nama unik tanpa membedakan huruf besar-kecil, juga terhadap daftar pelamar, supaya merekrut tidak pernah menghasilkan nama kembar.
+- **Pelamar dan rekrut:**
+  - 3 kasir dan 3 petugas stok, diganti setiap malam.
+  - Kecepatan jalan 1,0–1,5 petak/menit. Gaji dasar Rp 80.000 (kasir) dan Rp 70.000 (stok) per hari, naik sampai 30% untuk yang tercepat.
+  - Maksimal 10 karyawan. `HIRE_STAFF`, `FIRE_STAFF`, dan `RENAME_PERSON` punya alasan penolakan sendiri.
+- **Gaji lewat ledger:** setiap akhir hari, dengan nama di entri ("Gaji — Rina Wulandari") dan di laporan harian. Dipecat saat toko buka tetap dibayar untuk hari itu, jadi tidak ada hari kerja gratis.
+- **Gudang:**
+  - Pesanan masuk gudang (100 unit per produk). Batas pesanan = kapasitas rak + gudang.
+  - Saat toko buka, pemilik mengisi semua rak dari gudang. Di siang hari, petugas stok yang mengisi: ambil di gudang (1 menit), jalan ke rak, isi (1 menit). Barang yang tidak muat kembali ke gudang.
+- **Job system:**
+  - `RESTOCK` saat rak < 30% dan gudang berisi; `SERVE_CHECKOUT` untuk kasir kedua saat ada antrean.
+  - Prioritas dasar + aging. Setiap tick, job diberikan ke karyawan `IDLE` berperan cocok yang terdekat (panjang jalur A\*).
+  - Job yang tidak lagi dibutuhkan dan belum diambil dihapus.
+- **Energi:** turun 0,2/menit selama memegang job. Di bawah 20, karyawan beristirahat di ruang belakang (+1/menit) sampai 80. Kasir hanya meninggalkan kasir saat tidak ada yang sedang membayar. Energi penuh lagi setiap pagi.
+- **Peta:** kasir kedua, dan ruang belakang (gudang + tempat istirahat) lewat celah di dinding kanan. Semua tile lama tetap di tempatnya. Karyawan `IDLE` kembali ke posnya: petugas stok ke gudang, kasir ke kasir 2.
+- **Gerak bersama:** `walk`/`walkTo` kini dipakai pembeli dan karyawan (`systems/walking.ts`).
+- **Save versi 4:** migrasi memasang peta baru, menghapus pembeli yang masih di toko (jalur mereka milik peta lama), mengosongkan gudang, dan membuat daftar pelamar dari stream `people` milik save itu sendiri.
+- **UI:**
+  - Panel "Karyawan": daftar karyawan dengan ganti nama, peran, gaji, langkah, energi, tugas saat ini, dan tombol pecat dua langkah. Di bawahnya pelamar per peran.
+  - Panel stok kini menampilkan isi gudang, dan laporan harian menampilkan gaji per orang.
+  - Tooltip karyawan berisi nama, peran, dan tugas.
+  - Seragam digambar lewat kode: kasir bercelemek hijau tua, petugas stok berompi kuning. Gudang berupa tumpukan kardus.
+  - Di layar sempit, tombol aksi HUD hanya menampilkan ikon (labelnya tetap terbaca pembaca layar), sehingga HUD ponsel tetap 3 baris.
+
+**Keputusan selama fase**
+
+- **Antrean tidak lagi "berayun":**
+  - Versi pertama menghitung ulang slot setiap kali ada pembeli di kasir, sehingga semua orang bolak-balik dan rata-rata antrean nyaris tidak turun dengan kasir kedua (8,73 → 8,62).
+  - Kini slot tunggu hanya bergeser saat kasir mulai atau berhenti bertugas, dan pembeli terdepan langsung ke kasir yang kosong.
+- **Waktu layanan kasir 1–2 menit menjadi 2–4 menit (disetujui):**
+  - Antrean baru lebih efisien, karena pembeli tidak lagi berjalan melewati kasir lalu berbalik. Akibatnya yang pergi kesal turun ke 2,5% dan keluar dari pita 5–15%.
+  - Dengan 2–4 menit hasilnya 7,4% (lihat perbaikan code review di bawah: angka akhirnya 8,8%), dan merekrut kasir kedua kembali bermakna.
+  - Kesabaran tetap dihitung sampai pembeli benar-benar mulai membayar (PLAN §7), juga di langkah terakhir menuju kasir.
+- **Waktu mengisi rak 2 menjadi 1 menit:** dengan 2 menit, rak mainan (dinding kiri, terjauh dari gudang) butuh 16 menit bagi petugas stok paling lambat. Dengan 1 menit, semua rak ≤ 15 menit.
+- **Long task saat tutup toko:** uji 5 menit di 4x sempat mencatat 3–8 long task (51–345 ms), hampir semuanya saat tutup atau buka hari. Kode Fase 3 di hari yang sama juga mencatat 1, jadi angka 0 di Fase 3 ternyata tidak stabil.
+  - CSS containment pada panel sudah dicoba, tetapi hasilnya tidak konsisten, jadi dikembalikan.
+  - Perbaikan yang dipakai: autosave akhir hari kini ditulis ke IndexedDB saat browser senggang, tidak lagi di frame yang sama dengan kartu laporan. Isinya tetap, karena worker sudah membekukannya saat hari berakhir. Daftar slot di menu dimuat ulang setelah penulisan selesai.
+  - Hasil: 0 long task di 2 run.
+  - Temuan lain: dua run sempat menggantung sampai batas 10 menit. Penyebabnya halaman dimuat ulang oleh klien Vite di tengah pengukuran (pesan `full-reload` atau koneksi server yang sempat putus), sehingga overlay dev hilang. Mematikan HMR tidak mencegahnya. Kini test perf langsung gagal saat halaman ter-reload, dengan pesan `[vite]` dari console di laporan galatnya, dan angka overlay dibaca dengan batas 5 detik.
+- **Bot balancing tetap mengisi sampai kapasitas rak saja.** Batas pesanan yang lebih besar sempat membuat bot Wajar menimbun stok di gudang dan bangkrut di hari 43.
+- **Ide fitur "bursa karyawan" dari pemilik proyek** (profil, kelebihan dan kekurangan, gaji, lowongan berbayar, cek referensi) dikembangkan dan masuk PLAN sebagai bagian Fase 5. Lanjutannya (tawar gaji, shift paruh waktu, moral) masuk Parking lot.
+
+**Bukti DoD**
+
+- **Job tidak menunggu > 60 menit selama ada karyawan cocok yang `IDLE`:** test properti 1.000 run (mencampur rekrut, pecat, dan rename) memeriksa aturan yang lebih ketat, yaitu setelah setiap tick tidak ada job yang menunggu bila ada karyawan cocok yang `IDLE`.
+- **Rak < 30% penuh lagi ≤ 15 menit:** test untuk kelima rak, dengan petugas stok paling lambat (1,0 petak/menit) yang menunggu di gudang. Hasilnya 7–15 menit.
+- **Antrean turun ≥ 40% dengan kasir kedua:** skenario ramai (pembeli tiap 3 menit, waktu layanan dari config, seed 11), rata-rata 6,96 → 3,27 (−53%).
+- **Invarian nama:** fast-check 1.000 run mencampur rekrut, pecat, dan rename; nama unik dan tidak kosong, juga terhadap pelamar. Seed sama menghasilkan pelamar yang sama (test).
+- **Anggaran performa dengan 10 karyawan + 50 pembeli:** lihat `docs/perf.md`.
+- **`pnpm balance`:** semua pita lulus. Wajar kembali ke modal di hari 7 dan tidak ada yang bangkrut. Pasif bangkrut di hari 17, Serakah di hari 25. Pergi kesal 8,8%, dan Murah < Wajar. Selisih omzet agen vs agregat ≤ 4,9% (seed 1–5).
+- Code review PR #9 (`/code-review high`) menemukan 6 masalah. Semuanya valid dan sudah diperbaiki; untuk sim, test ditulis lebih dulu:
+  - **Migrasi save versi 3 menghilangkan barang.** Barang di keranjang pembeli yang dihapus saat migrasi kini dikembalikan ke rak.
+  - **Pembeli melangkah dua kali dalam satu tick** saat mendapat kasir. Kini paling banyak satu langkah per tick (ada test-nya).
+    - Bug ini ikut mendongkrak hasil DoD antrean. Tanpanya, kasir kedua hanya memangkas antrean 32%: kasir menganggur selama pembeli berikutnya baru mulai berjalan.
+    - Perbaikannya, setiap pembeli di antrean (sesuai urutan) menuju kasir yang paling cepat bisa melayaninya, dan sudah maju saat pembeli di depannya hampir selesai. Hasilnya −53% dengan waktu layanan dari config (test sebelumnya masih memakai 1–2 menit), pergi kesal 8,8%, selisih agen vs agregat ≤ 4,9%.
+  - **`DEV_HIRE_STAFF` bisa berputar tanpa henti** bila jumlahnya melebihi batas karyawan. Kini berhenti saat rekrutan ditolak.
+  - **Angka sim ditulis ulang di UI** (meter energi, panjang nama, daftar peran, dan batas 30% di meter rak). Kini dikirim lewat snapshot atau diambil dari i18n.
+  - **Label "Menuju tugas" dan "Istirahat" tertulis dua kali** di `id.ts`. Kini satu sumber.
+  - **Autosave yang ditunda bisa tertinggal** bila pemain langsung ke menu atau menutup tab. Kini langsung ditulis saat ke menu atau saat tab disembunyikan.

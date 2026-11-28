@@ -22,11 +22,18 @@ describe('createUiSnapshot', () => {
       money: config.startingCapital - 300_000,
       reputation: config.startingReputation,
       shelfCapacity: config.shelfCapacity,
+      warehouseCapacity: config.warehouseCapacity,
+      staff: [],
+      maxStaff: config.staff.maxStaff,
+      restockBelowShare: config.staff.restockBelowShare,
+      staffEnergy: { full: 100, breakBelow: 20, backAt: 80 },
+      personNameLength: { min: 2, max: 24 },
       today: { revenue: 0, customersArrived: 0, customersBought: 0, customersLeftAngry: 0 },
     });
     expect(snapshot.products.find((product) => product.productId === 'pet-toy')).toEqual({
       productId: 'pet-toy',
       shelf: 0,
+      warehouse: 0,
       pending: 20,
       price: 25_000,
       referencePrice: 25_000,
@@ -34,12 +41,14 @@ describe('createUiSnapshot', () => {
       packSize: 10,
       packCost: 150_000,
       maxPrice: 250_000,
-      maxOrderPacks: 3,
+      maxOrderPacks: 13,
     });
+    expect(snapshot.candidates).toEqual(state.candidates);
+    expect(snapshot.candidates).not.toBe(state.candidates);
     expect(snapshot).not.toHaveProperty('ledger');
   });
 
-  it('limits maxOrderPacks by money as well as shelf space', () => {
+  it('limits maxOrderPacks by money as well as shelf and warehouse space', () => {
     const state = newGame();
     state.money = 400_000;
     const catFood = createUiSnapshot(state).products.find(

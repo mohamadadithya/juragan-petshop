@@ -8,7 +8,9 @@ import { STARTING_MAP } from './content/maps';
 import { closeShop, updateCustomers } from './systems/agents';
 import { simulateArrivals } from './systems/customers';
 import { createDailyStats, endDay } from './systems/economy';
-import { deliverOrders } from './systems/inventory';
+import { deliverOrders, fillShelvesAtOpening } from './systems/inventory';
+import { drawCandidates, PERSON_NAME_LENGTH } from './systems/people';
+import { updateStaff } from './systems/staff';
 import { parseLayout } from './world/layout';
 export { tileKinds, type TileKind } from './world/layout';
 
@@ -17,14 +19,27 @@ export {
   createUiSnapshot,
   type ProductSnapshot,
   type ShopPhase,
+  type StaffSnapshot,
+  type StaffTask,
   type UiSnapshot,
 } from './snapshot';
 export type { Command, RejectionReason } from './commands';
 export type { ProductId } from './content/products';
-export type { CustomerMode, DayReport, GameState, Layout, SimEvent } from './core/types';
+export type {
+  Candidate,
+  CustomerMode,
+  DayReport,
+  GameState,
+  Layout,
+  SimEvent,
+  StaffRole,
+  StaffState,
+  WagePayment,
+} from './core/types';
 export { customerName } from './content/names';
 export { renderAgents, spawnCustomer, type RenderAgent } from './systems/agents';
 export { drawProfile } from './systems/customers';
+export { drawCandidates, employeesOf } from './systems/people';
 
 export interface NewGameOptions {
   seed: number;
@@ -40,9 +55,9 @@ export interface NameRuleViolation {
   max: number;
 }
 
-// PLAN section 6: owner name 2-24 characters, shop name 2-32, counted after trimming.
+// PLAN section 6: owner name 2-24 characters (as every person), shop name 2-32, after trimming.
 const NAME_LENGTHS = {
-  ownerName: { min: 2, max: 24 },
+  ownerName: PERSON_NAME_LENGTH,
   shopName: { min: 2, max: 32 },
 } as const;
 
@@ -66,7 +81,8 @@ export function createGame({ seed, ownerName, shopName }: NewGameOptions): GameS
     RNG_STREAMS.map((stream, index) => [stream, createRng(seed, index)]),
   ) as Record<RngStream, RngState>;
 
-  return {
+  const layout = parseLayout(STARTING_MAP);
+  const state: GameState = {
     seed,
     tick: 0,
     status: 'running',
@@ -79,6 +95,10 @@ export function createGame({ seed, ownerName, shopName }: NewGameOptions): GameS
         hiredOnDay: 1,
       },
     ],
+    candidates: [],
+    nextPersonNumber: 2,
+    jobs: [],
+    nextJobId: 1,
     startingCapital: config.startingCapital,
     money: config.startingCapital,
     ledger: [],
@@ -86,18 +106,21 @@ export function createGame({ seed, ownerName, shopName }: NewGameOptions): GameS
     inventory: products.map((product) => ({
       productId: product.id,
       shelf: 0,
+      warehouse: 0,
       price: product.referencePrice,
     })),
     pendingOrders: [],
     negativeDayStreak: 0,
-    cashierFreeAtTick: 0,
-    layout: parseLayout(STARTING_MAP),
+    checkoutFreeAtTick: layout.registers.map(() => 0),
+    layout,
     customerMode: 'agents',
     customers: [],
     nextCustomerId: 1,
     rng,
     today: createDailyStats(),
   };
+  drawCandidates(state);
+  return state;
 }
 
 /**
@@ -115,8 +138,8 @@ export function applyCommands(state: GameState, commands: readonly Command[]): S
 
 /**
  * Advances the game by one tick, mutating `state` in place, and returns the events of that tick.
- * Order per tick: commands, deliveries (at opening), customer agents, new arrivals,
- * closing the shop (last minute), end of day.
+ * Order per tick: commands, deliveries and the owner filling the shelves (at opening),
+ * customer agents, new arrivals, staff and jobs, closing the shop (last minute), end of day.
  */
 export function step(state: GameState, commands: readonly Command[]): SimEvent[] {
   const events: SimEvent[] = [];
@@ -125,9 +148,13 @@ export function step(state: GameState, commands: readonly Command[]): SimEvent[]
   const minuteOfDay = state.tick % TICKS_PER_DAY;
   // Commands first, so orders placed overnight are delivered at this opening.
   events.push(...applyCommands(state, commands));
-  if (minuteOfDay === 0) deliverOrders(state);
+  if (minuteOfDay === 0) {
+    deliverOrders(state);
+    fillShelvesAtOpening(state);
+  }
   updateCustomers(state, events);
   simulateArrivals(state, events);
+  updateStaff(state);
   if (minuteOfDay === TICKS_PER_DAY - 1) closeShop(state, events);
 
   state.tick += 1;

@@ -6,23 +6,34 @@ import { dayOf, isClosed } from './core/time';
 import type { CustomerMode, GameState, ProductStock, SimEvent } from './core/types';
 import { settleAllAgents } from './systems/agents';
 import { packCost, packsThatFit } from './systems/inventory';
+import { renamePerson } from './systems/people';
+import { fireStaff, hireStaff } from './systems/staff';
 
 // productId is a plain string: commands come from the UI and are validated here.
 export type Command =
   | { type: 'BUY_STOCK'; productId: string; packs: number }
   | { type: 'SET_PRICE'; productId: string; price: number }
   /** Sent by the worker when the tab is hidden or shown (PLAN section 7), so replays match. */
-  | { type: 'SET_CUSTOMER_MODE'; mode: CustomerMode };
+  | { type: 'SET_CUSTOMER_MODE'; mode: CustomerMode }
+  | { type: 'HIRE_STAFF'; candidateId: string }
+  | { type: 'FIRE_STAFF'; personId: string }
+  | { type: 'RENAME_PERSON'; personId: string; name: string };
 
 export type RejectionReason =
   | 'GAME_OVER'
   | 'UNKNOWN_COMMAND'
   | 'UNKNOWN_PRODUCT'
   | 'INVALID_QUANTITY'
-  | 'SHELF_FULL'
+  | 'STORAGE_FULL'
   | 'INSUFFICIENT_FUNDS'
   | 'INVALID_PRICE'
-  | 'INVALID_MODE';
+  | 'INVALID_MODE'
+  | 'UNKNOWN_CANDIDATE'
+  | 'STAFF_FULL'
+  | 'UNKNOWN_PERSON'
+  | 'CANNOT_FIRE_OWNER'
+  | 'INVALID_NAME'
+  | 'NAME_TAKEN';
 
 function buyStock(
   state: GameState,
@@ -31,7 +42,7 @@ function buyStock(
   packs: number,
 ): RejectionReason | null {
   if (!Number.isSafeInteger(packs) || packs < 1) return 'INVALID_QUANTITY';
-  if (packs > packsThatFit(state, product)) return 'SHELF_FULL';
+  if (packs > packsThatFit(state, product)) return 'STORAGE_FULL';
   const cost = packs * packCost(product);
   if (cost > state.money) return 'INSUFFICIENT_FUNDS';
 
@@ -85,7 +96,16 @@ export function applyCommand(
   events: SimEvent[] = [],
 ): RejectionReason | null {
   if (state.status !== 'running') return 'GAME_OVER';
-  if (command.type === 'SET_CUSTOMER_MODE') return setCustomerMode(state, command.mode, events);
+  switch (command.type) {
+    case 'SET_CUSTOMER_MODE':
+      return setCustomerMode(state, command.mode, events);
+    case 'HIRE_STAFF':
+      return hireStaff(state, command.candidateId);
+    case 'FIRE_STAFF':
+      return fireStaff(state, command.personId);
+    case 'RENAME_PERSON':
+      return renamePerson(state, command.personId, command.name);
+  }
   const index = products.findIndex((product) => product.id === command.productId);
   if (index < 0) return 'UNKNOWN_PRODUCT';
   const product = itemAt(products, index);

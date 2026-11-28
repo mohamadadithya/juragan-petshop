@@ -177,3 +177,31 @@ test('loading the end-of-day autosave shows the closed shop with a way to open i
   await expect(closed).toBeHidden();
   await expect(page.getByTestId('clock')).not.toHaveText('Tutup');
 });
+
+// PLAN Phase 4: hire a named candidate, rename them and fire them from the staff panel.
+test('hires, renames and fires an employee', async ({ page }) => {
+  await page.goto('./');
+  await page.getByLabel('Nama pemilik').fill('Budi');
+  await page.getByLabel('Nama toko').fill('Toko Budi');
+  await page.getByRole('button', { name: 'Buka toko' }).click();
+  await page.getByRole('button', { name: 'Karyawan' }).click();
+
+  const panel = page.getByTestId('staff-panel');
+  await expect(panel).toContainText('0/10 orang');
+  const candidate = panel.locator('[data-testid^="candidate-"]').first();
+  const name = (await candidate.locator('strong').textContent()) ?? '';
+  expect(name).toMatch(/^\S+ \S+/);
+  await candidate.getByRole('button', { name: 'Rekrut' }).click();
+  const employee = panel.locator('[data-testid^="staff-"]').first();
+  await expect(employee).toContainText(name);
+  await expect(panel).toContainText('1/10 orang');
+
+  await employee.getByRole('button', { name: 'Ganti nama' }).click();
+  await employee.getByLabel(`Nama baru untuk ${name}`).fill('Rina Kasir');
+  await employee.getByRole('button', { name: 'Simpan' }).click();
+  await expect(employee).toContainText('Rina Kasir');
+
+  await employee.getByRole('button', { name: 'Pecat' }).click();
+  await employee.getByRole('button', { name: 'Yakin pecat?' }).click();
+  await expect(panel).toContainText('0/10 orang');
+});

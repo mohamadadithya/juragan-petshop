@@ -6,6 +6,7 @@
 
   let { report }: { report: DayReport } = $props();
 
+  const wagesTotal = $derived(report.wages.reduce((sum, payment) => sum + payment.amount, 0));
   const stockedOut = $derived(
     report.stockedOut.map((productId) => id.products[productId]).join(', ') ||
       id.report.nothingStockedOut,
@@ -22,6 +23,14 @@
     <dd class="number">−{formatRupiah(report.costOfGoodsSold)}</dd>
     <dt class="muted">{id.report.operatingCosts}</dt>
     <dd class="number">−{formatRupiah(report.operatingCosts)}</dd>
+    {#if report.wages.length > 0}
+      <dt class="muted">{id.report.wages}</dt>
+      <dd class="number">−{formatRupiah(wagesTotal)}</dd>
+      {#each report.wages as payment (payment.personId)}
+        <dt class="muted wage">{id.report.wageLine(payment.name)}</dt>
+        <dd class="number muted wage">{formatRupiah(payment.amount)}</dd>
+      {/each}
+    {/if}
     <dt><strong>{id.report.netProfit}</strong></dt>
     <dd
       class="number total"
@@ -73,6 +82,11 @@
 
   .total {
     font-weight: 700;
+  }
+
+  .wage {
+    padding-left: var(--space-3);
+    font-size: 0.85rem;
   }
 
   p {

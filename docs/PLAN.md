@@ -48,7 +48,7 @@ Empat pilar ini menjadi filter setiap keputusan fitur; fitur yang tidak memperku
 - Uang disimpan sebagai bilangan bulat Rupiah.
 - Angka balancing (harga, laju pembeli, gaji, dan sejenisnya) hanya ada di `src/sim/content/` dan `src/sim/config.ts`, tidak di-hardcode di sistem.
 - Dependency di luar daftar tech stack (bagian 3) harus disetujui dulu.
-- Kode dan identifier berbahasa Inggris; semua teks yang dilihat pemain berbahasa Indonesia dan dikumpulkan di `src/i18n/id.ts`.
+- Kode dan identifier berbahasa Inggris; semua teks yang dilihat pemain berbahasa Indonesia dan dikumpulkan di `src/i18n/`: teks UI di `id.ts`, teks cerita di `story.id.ts` (mulai Fase 6).
 
 ## 3. Tech stack
 
@@ -219,7 +219,8 @@ MVP berisi satu kios, lima produk, pembeli, harga, stok, dan laporan harian. Sem
 | Mainan hewan | 15.000 | 25.000 | 10 | 10 |
 
 - Pesanan ke supplier datang besok pagi (lead time 1 hari), jadi keputusan stok harus direncanakan. Pesanan yang dibuat saat toko tutup tiba saat toko buka berikutnya. Toko tutup berarti malam (layar laporan harian) atau persiapan di awal permainan: permainan dimulai dengan toko tutup, pemain memesan stok dan mengatur harga, lalu menekan "Buka toko hari 1".
-- Kapasitas rak MVP: 50 unit per produk (dinaikkan dari 20 di Fase 1: rak 20 selalu kosong sehingga reputasi bot Wajar jatuh ke ±1 di hari 60); kelebihan masuk gudang (gudang aktif mulai Fase 4, sebelumnya pesanan dibatasi kapasitas rak).
+- Kapasitas rak MVP: 50 unit per produk (dinaikkan dari 20 di Fase 1: rak 20 selalu kosong sehingga reputasi bot Wajar jatuh ke ±1 di hari 60).
+- Gudang (mulai Fase 4): 100 unit per produk, terpisah dari rak. Pesanan supplier masuk gudang dan dibatasi kapasitas rak + gudang. Saat toko buka, pemilik mengisi semua rak dari gudang; di siang hari hanya petugas stok yang mengisi ulang rak.
 
 **Model pembeli**
 
@@ -245,6 +246,46 @@ MVP berisi satu kios, lima produk, pembeli, harga, stok, dan laporan harian. Sem
 
 Perekrutan karyawan (kasir dan stocker) terbuka sejak Fase 4 tanpa syarat tahap.
 
+**Bursa karyawan (Fase 5)**
+
+Merekrut menjadi keputusan ekonomi yang dipikirkan, bukan sekadar menekan tombol: setiap kandidat punya profil dengan kelebihan dan kekurangan yang terlihat di dunia, dan gaji yang mengikuti kemampuannya. Fase 4 menyiapkan dasarnya (kandidat bernama dengan kecepatan dan gaji); Fase 5 melengkapinya.
+
+- **Mencari kandidat lewat lowongan.** Pemain memasang lowongan untuk satu peran lewat satu saluran (command `POST_JOB_AD`). Biayanya lewat ledger (`HIRING_AD`). Kandidat datang keesokan pagi dan bertahan 3 hari di daftar, lalu pergi. Daftar harian gratis dari Fase 4 menjadi saluran "Papan pengumuman".
+
+| Saluran | Biaya | Kandidat | Kualitas atribut |
+| --- | --- | --- | --- |
+| Papan pengumuman di depan toko | gratis | 2 per peran, setiap malam | rendah–sedang |
+| Grup WhatsApp warga | Rp 25.000 | 3 | sedang |
+| Situs lowongan kerja | Rp 100.000 | 5 | sedang–tinggi |
+
+- **Profil kandidat:**
+  - Nama, umur (18–55), dan peran yang dilamar.
+  - Deskripsi 1–2 kalimat, dirangkai dari template di `i18n/id.ts` menurut sifat dan pengalamannya. Yang disimpan di state hanya id sifat dan angka atribut, sehingga save tetap kecil.
+  - Tiga atribut 1–5 bintang: **Kecepatan** (kecepatan jalan), **Keterampilan** (kasir: lama melayani; stocker: lama mengisi rak), dan **Stamina** (laju energi turun).
+  - Pengalaman 0–10 tahun: menaikkan Keterampilan dan gaji yang diminta.
+  - 1 kelebihan dan 0–1 kekurangan, ditambah gaji harian yang diminta.
+- **Sifat** (data di `content/traits.ts`, efeknya berupa pengali di sistem yang sudah ada). Sifat yang bertentangan, misalnya Cekatan dan Lamban, tidak pernah muncul bersamaan.
+
+| Sifat | Jenis | Efek |
+| --- | --- | --- |
+| Cekatan | kelebihan | kecepatan jalan +20% |
+| Tangan cepat | kelebihan | waktu melayani atau mengisi rak −30% |
+| Tahan banting | kelebihan | energi turun 30% lebih lambat |
+| Ramah (kasir) | kelebihan | kepuasan pembeli yang dilayaninya +0,1 |
+| Lamban | kekurangan | kecepatan jalan −20% |
+| Mudah lelah | kekurangan | energi turun 50% lebih cepat |
+| Jutek (kasir) | kekurangan | kepuasan pembeli yang dilayaninya −0,1 |
+| Ceroboh (stocker) | kekurangan | peluang 5% satu unit rusak setiap mengisi rak; tampil sebagai "stok rusak" di laporan harian |
+| Sering telat | kekurangan | peluang 20% datang 30–60 menit setelah toko buka |
+
+- **Informasi tidak lengkap.** Kelebihan dan atribut langsung terlihat. Kekurangan tersembunyi sampai karyawan bekerja 3 hari, kecuali pemain membayar "Cek referensi" (Rp 20.000 per kandidat, command `CHECK_REFERENCE`), yang langsung membukanya. Pilihannya: kandidat murah tanpa dicek bisa berisiko.
+- **Gaji yang diminta** = gaji dasar peran × (1 + bonus atribut + bonus pengalaman + bonus kelebihan − potongan kekurangan), dibulatkan ke Rp 1.000. Kandidat dengan kekurangan meminta gaji lebih rendah, jadi pilihannya: murah tapi berisiko, atau mahal tapi andal.
+- **Layar "Cari karyawan":**
+  - Tab per peran, saring menurut gaji maksimal dan sifat, urutkan menurut gaji, Kecepatan, Keterampilan, atau Stamina.
+  - Kartu kandidat menampilkan sisa hari di daftar, dan dua kandidat bisa dibandingkan berdampingan.
+  - Panel karyawan menampilkan profil yang sama, plus kekurangan yang sudah terbuka.
+- **Determinisme:** kandidat, atribut, dan sifat diambil dari stream RNG `people`; efek sifat yang acak (Ceroboh, Sering telat) memakai stream `staff`.
+
 **Event dan kesejahteraan hewan (Fase 5)**
 
 - Mudik Lebaran: permintaan penitipan ×3 selama 7 hari sebelum tanggal Lebaran di kalender game.
@@ -252,6 +293,29 @@ Perekrutan karyawan (kasir dan stocker) terbuka sejak Fase 4 tanpa syarat tahap.
 - Supplier menaikkan harga: harga beli satu produk acak naik 10–25% selama 5 hari.
 - Pesaing buka di dekat toko: `reputationFactor` −0,1 sampai reputasi pemain melewati ambang tertentu.
 - Hewan titipan punya kebutuhan lapar, kebersihan, dan mood (0–100, turun per jam). Rata-ratanya menjadi skor kesejahteraan yang memengaruhi reputasi.
+
+**Cerita dan chapter (Fase 6)**
+
+Cerita membuat setiap tahap progresi terasa sebagai babak baru, bukan pengulangan loop yang sama. Cerita tidak menggantikan ekonomi: setiap adegan memberi tujuan atau pilihan yang akibatnya terlihat di laporan harian.
+
+- **Premis:** pemain mewarisi kios petshop almarhum Om Darto, beserta utang Rp 5.000.000 kepada Bu Ratmi yang harus dicicil. Cerita berakhir saat utang lunas dan toko bertahan dari pesaing besar; sesudahnya permainan berlanjut sebagai mode bebas.
+- **Tokoh tetap:** Bu Ratmi (pemberi pinjaman), Mbak Sinta (pelanggan tetap pertama, pemilik kucing Mochi), Koh Hendra (supplier), Dimas (groomer muda), drh. Laras (dokter hewan), dan Pak Bram (manajer rantai toko PetMart). Tokoh yang datang ke toko tampil sebagai agen dengan penanda di atas kepala, bukan hanya di dialog.
+- **Lima chapter, satu per tahap progresi** (bagian 6, tabel Progresi). Setiap chapter punya adegan pembuka, 2–4 adegan di tengah, tujuan bertenggat, dan adegan penutup dengan kartu ringkasan.
+
+| Chapter | Tahap | Tujuan utama | Contoh drama dan pilihan |
+| --- | --- | --- | --- |
+| 1. Warisan Om Darto | Kios | Bayar cicilan pertama Rp 1.000.000 ke Bu Ratmi sebelum akhir hari 7 | Mbak Sinta minta kasbon: beri (uang masuk belakangan, loyalitas naik) atau tolak |
+| 2. Toko yang Ramai | Toko | Buka tahap Toko dan rekrut karyawan pertama | Koh Hendra menawarkan stok murah yang kualitasnya meragukan: terima (HPP turun, sebagian pembeli kecewa) atau tolak |
+| 3. Salon Bulu | Grooming | Buka grooming bersama Dimas dan layani 20 grooming | Anjing pelanggan stres saat dimandikan: kembalikan uang (reputasi aman) atau tidak |
+| 4. Mudik | Penitipan | Jaga skor kesejahteraan ≥ 70 selama musim mudik Lebaran | Hewan titipan tidak dijemput tepat waktu: rawat gratis atau tagih biaya tambahan |
+| 5. PetMart Datang | Klinik | Pertahankan reputasi ≥ 60 selama 14 hari setelah PetMart buka, dan lunasi utang | Pak Bram menawarkan membeli toko: terima (akhir cerita alternatif) atau tolak |
+
+- **Gagal tidak langsung kalah:** tenggat yang terlewat memberi konsekuensi, misalnya denda dari Bu Ratmi lewat ledger dan tenggat baru. Game over tetap hanya karena bangkrut (bagian 6).
+- **Pilihan berefek terukur**, lewat sistem yang sudah ada: entri ledger (jenis `STORY`), perubahan reputasi atau loyalitas, atau pengali sementara (misalnya harga beli ×0,8 selama 5 hari) yang tampil di laporan harian.
+- **Data, bukan kode:** chapter, adegan, pemicu (hari, uang, reputasi, unlock, event), pilihan, dan efeknya berupa data di `content/story.ts`. Teksnya di `i18n/story.id.ts`, dirujuk lewat id adegan dan id pilihan. State menyimpan chapter aktif, adegan yang sudah lewat, adegan yang menunggu, pilihan yang diambil, dan pengali yang masih aktif.
+- **Determinisme:** pemicu dicek tiap tick di sim. Pilihan pemain adalah command `CHOOSE_STORY_OPTION { sceneId, optionId }`, sehingga replay dengan seed dan command yang sama tetap menghasilkan hash yang sama. Keacakan cerita (bila ada) memakai stream RNG `events`.
+- **Alur di layar:** saat adegan muncul di tengah hari, worker menjeda kecepatan seperti saat laporan harian, lalu UI menampilkan kartu adegan (nama tokoh, potret yang digambar lewat kode, dialog pendek, pilihan). Adegan tanpa pilihan bisa dilewati dengan satu tombol. Panel "Cerita" menampilkan chapter aktif, tujuan, dan tenggatnya.
+- **Keterbacaan:** dialog pendek (maksimal 3 baris per kartu, 2–3 kartu per adegan), dan pengaturan "Lewati cerita" untuk pemain yang hanya ingin mengelola toko.
 
 ## 7. Dunia hidup: agen, pathfinding, rendering
 
@@ -279,13 +343,17 @@ Dua jalur keluar tanpa transaksi (pergi tanpa beli dan pergi kesal) adalah sinya
 2. `BROWSING`: berdiri di rak 2–5 menit game, lalu memutuskan beli memakai rumus peluang di bagian 6. Rak kosong dicatat sebagai kekecewaan, lalu lanjut ke rak berikutnya.
 3. Setelah semua rak dikunjungi: bila tidak membawa barang → `LEAVING_EMPTY_HANDED`; bila membawa → `QUEUING`.
 4. `QUEUING`: menunggu di slot antrean. Bila waktu tunggu melewati kesabaran → `LEAVING_ANGRY` (barang dikembalikan, kepuasan 0).
-5. `PAYING`: dilayani kasir selama 1–2 menit game, transaksi dicatat ke ledger.
+5. `PAYING`: dilayani kasir selama 2–4 menit game (dinaikkan dari 1–2 di Fase 4), transaksi dicatat ke ledger. Sejak Fase 4, setiap pembeli di antrean, sesuai urutan, berjalan ke kasir yang paling cepat bisa melayaninya, dan sudah melangkah maju saat pembeli di depannya hampir selesai membayar, supaya kasir tidak menganggur selama ia berjalan.
 6. `LEAVING`: berjalan ke pintu lalu dihapus dari state.
 
 **Karyawan dan job system (Fase 4)**
 
 - Peran: kasir, stocker, groomer, perawat. Atribut: nama (aturan di bagian 6), kecepatan jalan, gaji harian, energi 0–100.
-- State: `IDLE → MOVING → WORKING → IDLE`. Energi turun saat bekerja; di bawah 20 karyawan masuk `BREAK` di ruang istirahat sampai energi 80.
+- Kandidat (Fase 4): 3 per peran, diganti setiap malam. Kecepatan jalan 1,0–1,5 tile per menit; gaji dasar kasir Rp 80.000 dan stocker Rp 70.000 per hari, naik sampai 30% untuk yang tercepat. Maksimal 10 karyawan.
+- Gaji dipotong lewat ledger setiap akhir hari, dengan nama karyawan di entri. Karyawan yang dipecat saat toko buka tetap dibayar untuk hari itu; dipecat malam hari tidak dibayar lagi.
+- Pemilik selalu melayani di kasir 1 dan tidak punya energi. Kasir yang direkrut menjaga kasir 2; petugas stok menunggu di gudang. Karyawan `IDLE` kembali ke posnya.
+- Peta Fase 4: kasir kedua di sebelah kasir pertama, dan ruang belakang berisi gudang dan tempat istirahat.
+- State: `IDLE → MOVING → WORKING → IDLE`. Energi turun 0,2 per menit selama memegang job; di bawah 20 karyawan masuk `BREAK` di tempat istirahat (naik 1 per menit) sampai energi 80. Kasir hanya meninggalkan kasir saat tidak ada pembeli yang sedang membayar. Energi penuh lagi setiap pagi.
 - Job dibuat oleh sistem: `RESTOCK(shelf)` saat stok rak < 30% kapasitas dan gudang punya stok; `SERVE_CHECKOUT` saat ada antrean; `GROOM(pet)`; `CARE(pet)`.
 - Penugasan setiap tick: job diurutkan menurut prioritas lalu umur, diberikan ke karyawan `IDLE` berperan cocok dengan jarak terpendek. Prioritas naik seiring umur job (aging) agar tidak ada job yang terabaikan.
 
@@ -325,7 +393,7 @@ Perangkat referensi: spesifikasi laptop yang dipakai (CPU, RAM, browser dan vers
 | Memori | heap naik ≤ 10% selama 30 menit di 4x | Memory panel, dua heap snapshot |
 | Save dan load | ≤ 100 ms pada state akhir Fase 5 | `performance.measure` di `persistence` |
 | Bundle JS awal (gzip) | ≤ 350 KB | `vite build` + `rollup-plugin-visualizer` |
-| Lighthouse desktop | Performance ≥ 90 | Lighthouse CI di GitHub Actions (Fase 6) |
+| Lighthouse desktop | Performance ≥ 90 | Lighthouse CI di GitHub Actions (Fase 7) |
 
 Overlay dev (tombol `` ` ``, hanya build dev) menampilkan fps, frame time, waktu tick p50/p95, jumlah agen, pesan per detik, dan jumlah long task.
 
@@ -333,9 +401,9 @@ Target bundle dicek pertama kali di Fase 3 setelah PixiJS masuk; bila tidak real
 
 ## 9. Roadmap dan Definition of Done
 
-Tujuh fase, sekitar 15–17 minggu dengan ritme hobi ±8 jam per minggu. Setiap fase berakhir dengan game yang tetap bisa dijalankan, dan baru dianggap selesai bila semua poin DoD terbukti (output test, angka benchmark, screenshot atau GIF).
+Delapan fase, sekitar 18–20 minggu dengan ritme hobi ±8 jam per minggu. Setiap fase berakhir dengan game yang tetap bisa dijalankan, dan baru dianggap selesai bila semua poin DoD terbukti (output test, angka benchmark, screenshot atau GIF).
 
-&#91;embedded content: roadmap · 7 fase, gate di akhir tiap fase\]
+&#91;embedded content: roadmap · 8 fase, gate di akhir tiap fase\]
 
 Fase 2 adalah gate terpenting: bila loop ekonomi belum seru di sini, perbaiki dulu sebelum membangun agen dan rendering.
 
@@ -409,12 +477,12 @@ DoD:
 
 ### Fase 4 — Karyawan dan job system (±2 minggu)
 
-- [ ] `content/names.ts` (nama depan dan belakang Indonesia) + generator nama memakai stream RNG `people`.
-- [ ] Rekrut dan pecat; kandidat sudah bernama; peran kasir dan stocker; gaji harian lewat ledger dengan nama karyawan di entri.
-- [ ] Command `RENAME_PERSON` dengan validasi panjang dan keunikan.
-- [ ] Job system dengan prioritas + aging; energi dan istirahat.
-- [ ] Gudang terpisah dari rak; restock fisik oleh stocker.
-- [ ] Panel karyawan (nama, peran, gaji, energi, tugas saat ini) + tooltip nama saat agen di-hover.
+- [x] `content/names.ts` (nama depan dan belakang Indonesia) + generator nama memakai stream RNG `people`.
+- [x] Rekrut dan pecat; kandidat sudah bernama; peran kasir dan stocker; gaji harian lewat ledger dengan nama karyawan di entri.
+- [x] Command `RENAME_PERSON` dengan validasi panjang dan keunikan.
+- [x] Job system dengan prioritas + aging; energi dan istirahat.
+- [x] Gudang terpisah dari rak; restock fisik oleh stocker.
+- [x] Panel karyawan (nama, peran, gaji, energi, tugas saat ini) + tooltip nama saat agen di-hover.
 
 DoD:
 
@@ -431,6 +499,7 @@ DoD:
 - [ ] Grooming + groomer; penitipan + perawat + skor kesejahteraan.
 - [ ] Pelanggan tetap: promosi dari pembeli biasa, kunjungan rutin, loyalitas, panel "Pelanggan tetap", penanda di atas kepala.
 - [ ] Event: Lebaran, musim hujan, kenaikan harga supplier, pesaing.
+- [ ] Bursa karyawan: lowongan per saluran, profil kandidat (deskripsi, atribut, pengalaman, kelebihan, kekurangan, gaji), cek referensi, dan layar "Cari karyawan" dengan saring dan urut (bagian 6).
 - [ ] Bot Ekspansif dan pita balancing untuk semua tahap.
 
 DoD:
@@ -439,9 +508,31 @@ DoD:
 - Penempatan rak yang memutus jalur ditolak (test).
 - Setiap event punya test efek dan tampil di laporan harian.
 - Bot Wajar punya 8–20 pelanggan tetap di hari 60; bot Pasif kehilangan semua pelanggan tetapnya sebelum hari 30.
+- Bursa karyawan: setiap sifat punya test efek; seed dan lowongan yang sama menghasilkan kandidat yang sama; kekurangan terbuka tepat di hari kerja ke-3 atau setelah cek referensi (test).
+- Tidak ada kandidat dominan: median 20 seed, bot Wajar yang selalu merekrut kandidat termurah dan yang selalu merekrut kandidat terbaik berselisih saldo ≤ 15% di hari 60.
 - Playtest 45 menit; temuan dicatat di devlog.
 
-### Fase 6 — Polish dan portfolio (±2 minggu)
+### Fase 6 — Cerita dan chapter (±3 minggu)
+
+- [ ] `content/story.ts` dan `i18n/story.id.ts`: lima chapter, tokoh, adegan, pemicu, pilihan, dan efek (bagian 6, Cerita dan chapter).
+- [ ] State cerita dan command `CHOOSE_STORY_OPTION`; efek pilihan lewat ledger, reputasi, loyalitas, dan pengali sementara; `schemaVersion` + migrasi.
+- [ ] Kartu adegan (worker menjeda saat adegan muncul), potret tokoh digambar lewat kode, panel "Cerita" dengan tujuan dan tenggat, kartu ringkasan chapter.
+- [ ] Tokoh cerita datang ke toko sebagai agen bernama dengan penanda.
+- [ ] Mode bebas setelah chapter terakhir; pengaturan "Lewati cerita".
+- [ ] Bot balancing memilih pilihan bawaan dan mengejar tujuan chapter.
+
+Kerjakan chapter 1 dulu sampai lengkap sebagai vertical slice, playtest, lalu baru tulis chapter 2–5.
+
+DoD:
+
+- Kelima chapter bisa dimainkan dari awal sampai mode bebas; e2e: adegan pembuka chapter 1 → pilihan → tujuan tercapai → kartu ringkasan.
+- Setiap pilihan punya test efek; seed dan command yang sama, termasuk pilihan cerita, menghasilkan hash state yang sama.
+- Tenggat yang terlewat memberi konsekuensi tanpa langsung game over (test).
+- Median 20 seed: bot Wajar menyelesaikan setiap chapter di dalam pita target (bagian 10).
+- Playtest 60 menit; bagian yang terasa membosankan atau terlalu banyak bicara dicatat di devlog.
+- Anggaran performa tetap terpenuhi: kartu adegan tidak menambah long task.
+
+### Fase 7 — Polish dan portfolio (±2 minggu)
 
 - [ ] Tutorial 5 langkah untuk hari pertama.
 - [ ] Pengaturan: volume, kecepatan default, reduced motion.
@@ -491,7 +582,7 @@ Logika game dites tanpa browser, dan keseimbangan ekonomi diukur oleh bot yang m
 **Bot balancing** (`tests/balance/bots.ts`)
 
 - Pasif: tidak pernah restock.
-- Wajar: harga acuan, restock saat stok < 30%.
+- Wajar: harga acuan, restock saat stok < 30%, sampai kapasitas rak (tanpa stok gudang dan tanpa karyawan, jadi pemilik yang mengisi rak setiap pagi).
 - Serakah: harga 2× acuan.
 - Murah: harga 0,8× acuan.
 - Ekspansif (Fase 5): membeli upgrade secepat mungkin.
@@ -509,6 +600,8 @@ Setiap run menghasilkan CSV harian: laba, saldo, reputasi, persentase pembeli pe
 | Tidak ada strategi dominan | Murah vs Wajar | saldo hari 60 Murah < Wajar |
 | Unlock Toko | Wajar | hari 8–14 |
 | Unlock Grooming | Wajar | hari 20–35 |
+| Cicilan pertama chapter 1 lunas | Wajar | sebelum akhir hari 7 di ≥ 18 dari 20 seed |
+| Chapter 5 selesai (utang lunas) | Wajar | hari 90–150 |
 
 Setiap perubahan di `content/` atau `config.ts` wajib diikuti `pnpm balance`, dan ringkasan hasilnya ditulis di pesan commit.
 
@@ -597,7 +690,7 @@ yang belum terbukti atau melanggar aturan, tanpa mengubah kode.
 
 ## 14. Parking lot
 
-Ide berikut sengaja ditunda sampai Fase 6 selesai; masing-masing harus lolos filter pilar desain sebelum masuk roadmap baru.
+Ide berikut sengaja ditunda sampai Fase 7 selesai; masing-masing harus lolos filter pilar desain sebelum masuk roadmap baru.
 
 - Cabang kedua dan manajemen beberapa toko.
 - Rust/WebAssembly untuk hot path yang terbukti lambat lewat profiler (misalnya pathfinding massal atau simulasi multi-cabang).
@@ -607,4 +700,5 @@ Ide berikut sengaja ditunda sampai Fase 6 selesai; masing-masing harus lolos fil
 - PWA agar bisa dipasang dan dimainkan offline.
 - Mode sandbox dan achievement.
 - Ulasan pelanggan berupa teks pendek yang dihasilkan dari kepuasan.
+- Bursa karyawan lanjutan: tawar gaji saat rekrut, shift paruh waktu (pagi atau sore, gaji ±55%), pengalaman yang bertambah selama bekerja beserta permintaan naik gaji, dan moral karyawan.
 - Lokalisasi bahasa Inggris (struktur `i18n/` sudah disiapkan).

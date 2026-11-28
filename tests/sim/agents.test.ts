@@ -68,7 +68,7 @@ describe('customers as agents', () => {
   it('leave angry and put items back when they queue longer than their patience', () => {
     const state = newGame();
     fillShelves(state, 5);
-    state.cashierFreeAtTick = 1_000_000;
+    state.checkoutFreeAtTick = state.checkoutFreeAtTick.map(() => 1_000_000);
     const customer = spawnCustomer(state, {
       wishlist: [2, 4],
       sensitivity: 1.5,
@@ -146,6 +146,34 @@ describe('customers as agents', () => {
   );
 });
 
+describe('walking pace', () => {
+  it('never moves a customer more than one step per tick, also when they get a register', () => {
+    const state = newGame();
+    const { walkTilesPerTick } = config.customers;
+    const lastPosition = new Map<number, { x: number; y: number }>();
+    for (let tick = 0; tick < 300; tick++) {
+      fillShelves(state, config.shelfCapacity);
+      if (tick % 3 === 0) {
+        spawnCustomer(state, {
+          wishlist: [tick % 5],
+          sensitivity: 1.5,
+          patience: 8,
+          serviceMinutes: 2,
+        });
+      }
+      tickAgents(state);
+      for (const agent of renderAgents(state)) {
+        const last = lastPosition.get(agent.id);
+        if (last) {
+          const moved = Math.abs(agent.x - last.x) + Math.abs(agent.y - last.y);
+          expect(moved).toBeLessThanOrEqual(walkTilesPerTick + 1e-9);
+        }
+        lastPosition.set(agent.id, { x: agent.x, y: agent.y });
+      }
+    }
+  });
+});
+
 describe('customer modes', () => {
   it('switches between agents and aggregate through a command', () => {
     const state = newGame();
@@ -163,7 +191,9 @@ describe('renderAgents', () => {
     const owner = renderAgents(state).find((agent) => agent.kind === 'owner');
     // The owner faces the queue, towards the viewer.
     expect(owner).toMatchObject({ id: 0, state: 'IDLE', facing: 'down' });
-    expect(tileIndex(state.layout, owner?.x ?? -1, owner?.y ?? -1)).toBe(state.layout.cashier);
+    expect(tileIndex(state.layout, owner?.x ?? -1, owner?.y ?? -1)).toBe(
+      state.layout.registers[0]?.cashier,
+    );
   });
 });
 
@@ -247,7 +277,7 @@ describe('review fixes', () => {
     customer.progress = 0;
     state.tick = 200;
     customer.waitingSinceTick = 100;
-    state.cashierFreeAtTick = 1_000_000;
+    state.checkoutFreeAtTick = state.checkoutFreeAtTick.map(() => 1_000_000);
 
     tickAgents(state);
     expect(state.customers[0]?.state).toBe('LEAVING_ANGRY');

@@ -7,6 +7,9 @@ import type {
   RenderAgent,
   ProductId,
   SimEvent,
+  StaffRole,
+  StaffState,
+  StaffTask,
   TileKind,
   UiSnapshot,
 } from '../sim';
@@ -19,7 +22,7 @@ export type SaveSlot = (typeof SAVE_SLOTS)[number];
 
 // PLAN section 4: SaveFile as JSON in IndexedDB. Bump SCHEMA_VERSION and add a migration
 // in src/worker/saveFile.ts whenever GameState changes shape.
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 export interface SaveSummary {
   shopName: string;
@@ -55,7 +58,9 @@ export type MainToWorkerMessage =
   | { type: 'VISIBILITY'; visible: boolean }
   | { type: 'REQUEST_AGENT_INFO'; agentId: number }
   /** Dev builds only: keep this many customers in the shop, for performance measurements. */
-  | { type: 'DEV_KEEP_AGENTS'; count: number };
+  | { type: 'DEV_KEEP_AGENTS'; count: number }
+  /** Dev builds only: hire until this many employees work in the shop. */
+  | { type: 'DEV_HIRE_STAFF'; count: number };
 
 /** The tile map as the renderer needs it: tile names instead of sim codes. */
 export interface WorldView {
@@ -65,12 +70,14 @@ export interface WorldView {
   shelves: { productId: ProductId; tile: number }[];
 }
 
-export interface AgentInfo {
-  name: string;
-  kind: RenderAgent['kind'];
-  state: RenderAgent['state'];
-  items: number;
-}
+export type AgentInfo =
+  | {
+      name: string;
+      kind: 'owner' | 'customer';
+      state: RenderAgent['state'];
+      items: number;
+    }
+  | { name: string; kind: StaffRole; state: StaffState; task: StaffTask | null };
 
 export interface PerfStats {
   tickP50Ms: number;
@@ -95,7 +102,12 @@ export type WorkerToMainMessage =
 
 // RENDER_FRAME layout (PLAN section 4): [tick, then per agent: id, x, y, kind, state, facing].
 // The state slot also carries the emote: stateCode + emoteCode * EMOTE_STRIDE.
-const AGENT_KINDS = ['customer', 'owner'] as const satisfies readonly RenderAgent['kind'][];
+const AGENT_KINDS = [
+  'customer',
+  'owner',
+  'cashier',
+  'stocker',
+] as const satisfies readonly RenderAgent['kind'][];
 const AGENT_STATES = [
   'IDLE',
   'WORKING',
@@ -106,6 +118,8 @@ const AGENT_STATES = [
   'LEAVING',
   'LEAVING_EMPTY_HANDED',
   'LEAVING_ANGRY',
+  'MOVING',
+  'BREAK',
 ] as const satisfies readonly RenderAgent['state'][];
 const FACINGS = ['down', 'right', 'left', 'up'] as const satisfies readonly RenderAgent['facing'][];
 const EMOTES = [

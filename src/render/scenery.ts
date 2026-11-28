@@ -17,11 +17,16 @@ const GROUND: Record<TileKind, number> = {
   COUNTER: 0xf3e7d3,
   CASHIER: 0xeadbc2,
   QUEUE: 0xe9d6b6,
+  WAREHOUSE: 0xe0d6c6,
+  // A soft mat where staff rest.
+  BREAK: 0xcfe3cf,
 };
 const WALL = shades(0xb79a7a);
 const WALL_HEIGHT = { back: 46, front: 10 };
 const SHELF = shades(0x8a6a4a);
 const COUNTER = shades(0x6f5843);
+const CRATES = shades(0xc89b5f);
+const CRATE_HEIGHT = 30;
 
 const xOf = (world: WorldView, tile: number) => tile % world.width;
 const yOf = (world: WorldView, tile: number) => Math.floor(tile / world.width);
@@ -150,6 +155,9 @@ export function createScenery(
       object = drawBlock(new Graphics(), tileBox(x, y, height), WALL);
     }
     if (kind === 'COUNTER') object = drawBlock(new Graphics(), tileBox(x, y, 22, 0.04), COUNTER);
+    if (kind === 'WAREHOUSE') {
+      object = drawBlock(new Graphics(), tileBox(x, y, CRATE_HEIGHT, 0.06), CRATES);
+    }
     if (!object) return;
     place(object, x, y);
     scenery.occluders.push(object);

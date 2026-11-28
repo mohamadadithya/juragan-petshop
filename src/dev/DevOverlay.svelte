@@ -77,6 +77,8 @@
       {#each [0, 50, 200] as count (count)}
         <button onclick={() => game.devKeepAgents(count)}>{count}</button>
       {/each}
+      · hire staff
+      <button data-testid="dev-hire-staff" onclick={() => game.devHireStaff(10)}>10</button>
     </div>
   </aside>
 {/if}

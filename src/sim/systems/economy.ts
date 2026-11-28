@@ -2,7 +2,9 @@ import { config } from '../config';
 import { record } from '../core/ledger';
 import { dayOf } from '../core/time';
 import type { DailyStats, DayReport, GameState, SimEvent } from '../core/types';
+import { drawCandidates, employeesOf, payWage } from './people';
 import { applyDailyReputation } from './reputation';
+import { resetStaffForNight } from './staff';
 
 export function createDailyStats(): DailyStats {
   return {
@@ -15,19 +17,23 @@ export function createDailyStats(): DailyStats {
     satisfactionSum: 0,
     satisfactionCount: 0,
     stockedOut: [],
+    wages: [],
   };
 }
 
 /**
  * Runs at closing time, when `state.tick` is already the next day's first tick:
- * daily costs, reputation, report, bankruptcy check, cashier reset.
+ * daily costs and wages, reputation, report, bankruptcy check, then the night: registers and
+ * staff reset, and a new hiring list.
  */
 export function endDay(state: GameState, events: SimEvent[]): void {
   const closingTick = state.tick - 1;
   record(state, { tick: closingTick, kind: 'RENT', amount: -config.dailyRent });
   record(state, { tick: closingTick, kind: 'OPERATING_COST', amount: -config.dailyOperatingCost });
+  for (const employee of employeesOf(state)) payWage(state, employee, closingTick);
   const { today } = state;
   today.operatingCosts += config.dailyRent + config.dailyOperatingCost;
+  const wages = today.wages.reduce((sum, payment) => sum + payment.amount, 0);
 
   const reputationChange = applyDailyReputation(state);
   state.negativeDayStreak = state.money < 0 ? state.negativeDayStreak + 1 : 0;
@@ -37,11 +43,12 @@ export function endDay(state: GameState, events: SimEvent[]): void {
     revenue: today.revenue,
     costOfGoodsSold: today.costOfGoodsSold,
     operatingCosts: today.operatingCosts,
-    netProfit: today.revenue - today.costOfGoodsSold - today.operatingCosts,
+    netProfit: today.revenue - today.costOfGoodsSold - today.operatingCosts - wages,
     customersArrived: today.customersArrived,
     customersBought: today.customersBought,
     customersLeftAngry: today.customersLeftAngry,
     stockedOut: today.stockedOut,
+    wages: today.wages,
     reputationChange,
     reputation: state.reputation,
     money: state.money,
@@ -54,5 +61,7 @@ export function endDay(state: GameState, events: SimEvent[]): void {
   }
   state.today = createDailyStats();
   // The night is skipped, so nobody can still be queuing at opening.
-  state.cashierFreeAtTick = state.tick;
+  state.checkoutFreeAtTick = state.layout.registers.map(() => state.tick);
+  resetStaffForNight(state);
+  drawCandidates(state);
 }

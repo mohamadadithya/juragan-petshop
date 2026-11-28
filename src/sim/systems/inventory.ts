@@ -1,5 +1,6 @@
 import { config } from '../config';
 import type { ProductDefinition } from '../content/products';
+import { itemAt } from '../core/array';
 import { dayOf } from '../core/time';
 import type { GameState, ProductStock } from '../core/types';
 
@@ -15,13 +16,32 @@ export function pendingQuantity(state: GameState, productId: string): number {
     .reduce((sum, order) => sum + order.quantity, 0);
 }
 
-/** Units on the shelf plus units already ordered. */
+/** Units stockers are carrying from the warehouse to this product's shelf. */
+export function carriedQuantity(state: GameState, productId: string): number {
+  let units = 0;
+  for (const person of state.people) {
+    if (person.role !== 'stocker' || person.carrying === 0) continue;
+    const job = state.jobs.find((item) => item.id === person.jobId);
+    if (job && itemAt(state.inventory, job.target).productId === productId)
+      units += person.carrying;
+  }
+  return units;
+}
+
+/** Every unit the shop owns or has ordered: shelf, warehouse, in a stocker's hands, on order. */
 export function onHand(state: GameState, productId: string): number {
-  return stockOf(state, productId).shelf + pendingQuantity(state, productId);
+  const stock = stockOf(state, productId);
+  return (
+    stock.shelf +
+    stock.warehouse +
+    carriedQuantity(state, productId) +
+    pendingQuantity(state, productId)
+  );
 }
 
 export function packsThatFit(state: GameState, product: ProductDefinition): number {
-  return Math.floor((config.shelfCapacity - onHand(state, product.id)) / product.packSize);
+  const capacity = config.shelfCapacity + config.warehouseCapacity;
+  return Math.floor((capacity - onHand(state, product.id)) / product.packSize);
 }
 
 export function packCost(product: ProductDefinition): number {
@@ -34,10 +54,23 @@ export function maxOrderPacks(state: GameState, product: ProductDefinition): num
   return Math.max(0, Math.min(packsThatFit(state, product), affordable));
 }
 
+/** Supplier orders due today go into the warehouse. */
 export function deliverOrders(state: GameState): void {
   const today = dayOf(state.tick);
   for (const order of state.pendingOrders) {
-    if (order.arrivalDay <= today) stockOf(state, order.productId).shelf += order.quantity;
+    if (order.arrivalDay <= today) stockOf(state, order.productId).warehouse += order.quantity;
   }
   state.pendingOrders = state.pendingOrders.filter((order) => order.arrivalDay > today);
+}
+
+/**
+ * At opening the owner fills every shelf from the warehouse; during the day only stockers do.
+ * Ordering is capped at shelf + warehouse capacity, so afterwards the warehouse fits again.
+ */
+export function fillShelvesAtOpening(state: GameState): void {
+  for (const stock of state.inventory) {
+    const units = Math.min(stock.warehouse, Math.max(0, config.shelfCapacity - stock.shelf));
+    stock.shelf += units;
+    stock.warehouse -= units;
+  }
 }

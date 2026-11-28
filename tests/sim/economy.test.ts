@@ -27,13 +27,13 @@ describe('endDay', () => {
     expect(state.today.customersArrived).toBe(0);
   });
 
-  it('books closing costs on the day that closes and frees the cashier for the next morning', () => {
+  it('books closing costs on the day that closes and frees the registers for the next morning', () => {
     const state = newGame();
-    state.cashierFreeAtTick = TICKS_PER_DAY + 5;
+    state.checkoutFreeAtTick = [TICKS_PER_DAY + 5, TICKS_PER_DAY + 9];
     state.tick = TICKS_PER_DAY;
     endDay(state, []);
     expect(state.ledger.map((entry) => dayOf(entry.tick))).toEqual([1, 1]);
-    expect(state.cashierFreeAtTick).toBe(TICKS_PER_DAY);
+    expect(state.checkoutFreeAtTick).toEqual([TICKS_PER_DAY, TICKS_PER_DAY]);
   });
 
   it('goes bankrupt after 3 day ends below zero in a row, then rejects commands', () => {

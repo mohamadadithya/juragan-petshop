@@ -61,6 +61,47 @@ describe('save files', () => {
     expect(file.state.tick).toBe(state.tick + TICKS_PER_DAY);
   });
 
+  it('migrates a version 3 save (Phase 3, no staff or warehouse) to the current version', () => {
+    const { state } = runGame({ seed: 8, days: 2, bot: bots.fair, customerMode: 'agents' });
+    const v3 = JSON.parse(encodeSave(state, 0).file);
+    const { candidates, nextPersonNumber, jobs, nextJobId, checkoutFreeAtTick, ...stateV3 } =
+      v3.state;
+    expect([candidates, nextPersonNumber, jobs, nextJobId, checkoutFreeAtTick]).not.toContain(
+      undefined,
+    );
+    v3.schemaVersion = 3;
+    v3.state = {
+      ...stateV3,
+      cashierFreeAtTick: state.tick + 3,
+      inventory: state.inventory.map(({ warehouse, ...stock }) => {
+        expect(warehouse).toBeDefined();
+        return stock;
+      }),
+      // A customer still in the shop: their basket items were already taken off the shelf.
+      customers: [{ id: 99, basket: [0, 0, 2] }],
+    };
+
+    const file = decodeSave(JSON.stringify(v3));
+    expect(file.schemaVersion).toBe(SCHEMA_VERSION);
+    expect(file.state.layout).toEqual(parseLayout(STARTING_MAP));
+    expect(file.state).toMatchObject({
+      customers: [],
+      jobs: [],
+      nextJobId: 1,
+      checkoutFreeAtTick: [state.tick + 3, state.tick + 3],
+    });
+    expect(file.state.inventory.every((stock) => stock.warehouse === 0)).toBe(true);
+    // Dropped customers put their baskets back, so no stock disappears.
+    const returned = [2, 0, 1, 0, 0];
+    expect(file.state.inventory.map((stock) => stock.shelf)).toEqual(
+      state.inventory.map((stock, index) => stock.shelf + (returned[index] ?? 0)),
+    );
+    expect(file.state.candidates).toHaveLength(6);
+    expect(file.state.money).toBe(state.money);
+    for (let tick = 0; tick < TICKS_PER_DAY; tick++) step(file.state, []);
+    expect(file.state.tick).toBe(state.tick + TICKS_PER_DAY);
+  });
+
   it('lets orders placed while preparing (saved at tick 0 by version 2) arrive on day 1', () => {
     const state = createGame({ seed: 4, ownerName: 'Sari', shopName: 'Toko Sari' });
     applyCommands(state, [{ type: 'BUY_STOCK', productId: 'pet-toy', packs: 1 }]);

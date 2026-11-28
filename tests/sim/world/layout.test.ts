@@ -29,15 +29,38 @@ describe('starting map', () => {
     }
   });
 
-  it('has a walkable door, a queue that starts next to the counter, and a cashier tile', () => {
+  it('has a walkable door and a queue that starts at the first register', () => {
     expect(isWalkable(layout, layout.door)).toBe(true);
     expect(layout.queue.length).toBeGreaterThanOrEqual(4);
     expect(layout.queue.every((tile) => isWalkable(layout, tile))).toBe(true);
     expect(
       layout.queue.slice(1).every((tile, index) => isNeighbour(tile, layout.queue[index] ?? -1)),
     ).toBe(true);
-    expect(isNeighbour(layout.queue[0] ?? -1, layout.counter)).toBe(true);
-    expect(isNeighbour(layout.counter, layout.cashier)).toBe(true);
+    expect(layout.queue[0]).toBe(layout.registers[0]?.service);
+  });
+
+  it('has two registers, each with a cashier spot behind and a queue tile in front', () => {
+    expect(layout.registers).toHaveLength(2);
+    for (const { counter, cashier, service } of layout.registers) {
+      expect(isWalkable(layout, counter)).toBe(false);
+      expect(isWalkable(layout, cashier)).toBe(true);
+      expect(isNeighbour(counter, cashier)).toBe(true);
+      expect(isNeighbour(counter, service)).toBe(true);
+      expect(layout.queue).toContain(service);
+    }
+  });
+
+  it('has a back room with a warehouse and break spots that staff can reach', () => {
+    expect(isWalkable(layout, layout.warehouse)).toBe(true);
+    expect(layout.breakSpots.length).toBeGreaterThan(0);
+    const staffSpots = [
+      ...layout.breakSpots,
+      ...layout.registers.map((register) => register.cashier),
+      ...layout.shelves.map((shelf) => shelf.access),
+    ];
+    for (const target of staffSpots) {
+      expect(findPath(layout, layout.warehouse, target)).not.toBeNull();
+    }
   });
 
   it('connects the door to every shelf and to the whole queue', () => {
