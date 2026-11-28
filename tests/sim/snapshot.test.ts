@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { applyCommands, createUiSnapshot, step } from '@sim';
-import { config } from '@sim/config';
-import { TICKS_PER_DAY } from '@sim/core/time';
+import { applyCommands, createUiSnapshot, step } from '@/sim';
+import { config } from '@/sim/config';
+import { TICKS_PER_DAY } from '@/sim/core/time';
 import { newGame } from './helpers';
 
 describe('createUiSnapshot', () => {

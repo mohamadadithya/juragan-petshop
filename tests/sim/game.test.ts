@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { createGame, step, validateNewGame } from '@sim';
-import { config } from '@sim/config';
-import { products } from '@sim/content/products';
-import { TICKS_PER_DAY } from '@sim/core/time';
-import { deliverOrders } from '@sim/systems/inventory';
+import { createGame, step, validateNewGame } from '@/sim';
+import { config } from '@/sim/config';
+import { products } from '@/sim/content/products';
+import { TICKS_PER_DAY } from '@/sim/core/time';
+import { deliverOrders } from '@/sim/systems/inventory';
 import { newGame } from './helpers';
 
 describe('createGame', () => {

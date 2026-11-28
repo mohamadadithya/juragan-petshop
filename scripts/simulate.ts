@@ -1,6 +1,6 @@
 // Usage: pnpm simulate --days 365 --bot fair --seed 1 > out.csv
 import { parseArgs } from 'node:util';
-import type { DayReport } from '@sim';
+import type { DayReport } from '@/sim';
 import { bots, isBotName } from '../tests/balance/bots';
 import { leftAngryShare, runGame } from '../tests/balance/run';
 

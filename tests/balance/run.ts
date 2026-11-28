@@ -1,5 +1,5 @@
-import { createGame, step, type DayReport, type GameState } from '@sim';
-import { TICKS_PER_DAY, TICKS_PER_HOUR } from '@sim/core/time';
+import { createGame, step, type DayReport, type GameState } from '@/sim';
+import { TICKS_PER_DAY, TICKS_PER_HOUR } from '@/sim/core/time';
 import type { Bot } from './bots';
 
 export interface GameRun {

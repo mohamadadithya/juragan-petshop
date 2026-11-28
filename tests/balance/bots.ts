@@ -1,8 +1,8 @@
-import type { Command, GameState } from '@sim';
-import { config } from '@sim/config';
-import { products } from '@sim/content/products';
-import { itemAt } from '@sim/core/array';
-import { onHand, packsThatFit } from '@sim/systems/inventory';
+import type { Command, GameState } from '@/sim';
+import { config } from '@/sim/config';
+import { products } from '@/sim/content/products';
+import { itemAt } from '@/sim/core/array';
+import { onHand, packsThatFit } from '@/sim/systems/inventory';
 
 /** Called at the start of every open hour; returns the commands to send. */
 export type Bot = (state: GameState) => Command[];

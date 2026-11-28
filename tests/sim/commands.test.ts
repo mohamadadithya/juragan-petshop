@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { type Command } from '@sim';
-import { applyCommand } from '@sim/commands';
-import { config } from '@sim/config';
-import { products } from '@sim/content/products';
-import { TICKS_PER_DAY } from '@sim/core/time';
+import { type Command } from '@/sim';
+import { applyCommand } from '@/sim/commands';
+import { config } from '@/sim/config';
+import { products } from '@/sim/content/products';
+import { TICKS_PER_DAY } from '@/sim/core/time';
 import { newGame } from './helpers';
 
 describe('BUY_STOCK', () => {

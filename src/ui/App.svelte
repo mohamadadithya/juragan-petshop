@@ -1,17 +1,20 @@
 <script lang="ts">
-  import { createSimWorker, ping } from '../bridge/workerClient';
-  import { id } from '../i18n/id';
-
-  let status: string = $state(id.workerConnecting);
-
-  $effect(() => {
-    const worker = createSimWorker();
-    ping(worker).then(() => (status = id.workerPong));
-    return () => worker.terminate();
-  });
+  import { game } from '../bridge/game.svelte';
+  import GameScreen from './GameScreen.svelte';
+  import MainMenu from './MainMenu.svelte';
+  import Notices from './Notices.svelte';
 </script>
 
-<main>
-  <h1>{id.appTitle}</h1>
-  <p data-testid="worker-status">{status}</p>
-</main>
+{#if game.screen === 'menu'}
+  <MainMenu />
+{:else}
+  <GameScreen />
+{/if}
+
+<Notices />
+
+{#if import.meta.env.DEV}
+  {#await import('../dev/DevOverlay.svelte') then { default: DevOverlay }}
+    <DevOverlay />
+  {/await}
+{/if}

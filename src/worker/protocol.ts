@@ -1,4 +1,60 @@
 // Shared message types for main thread <-> simulation worker (PLAN section 4).
-export type MainToWorkerMessage = { type: 'PING' };
+import type {
+  Command,
+  DayReport,
+  GameState,
+  NameRuleViolation,
+  SimEvent,
+  UiSnapshot,
+} from '../sim';
 
-export type WorkerToMainMessage = { type: 'PONG' };
+export const SPEEDS = [0, 1, 2, 4] as const;
+export type Speed = (typeof SPEEDS)[number];
+
+export const SAVE_SLOTS = ['autosave', 'slot-1', 'slot-2', 'slot-3'] as const;
+export type SaveSlot = (typeof SAVE_SLOTS)[number];
+
+// PLAN section 4: SaveFile as JSON in IndexedDB. Bump SCHEMA_VERSION and add a migration
+// in src/persistence/migrations.ts whenever GameState changes shape.
+export const SCHEMA_VERSION = 1;
+
+export interface SaveSummary {
+  shopName: string;
+  ownerName: string;
+  day: number;
+  money: number;
+}
+
+export interface SaveFile {
+  schemaVersion: number;
+  savedAt: number;
+  seed: number;
+  tick: number;
+  summary: SaveSummary;
+  state: GameState;
+}
+
+export type NewGame = { kind: 'new'; seed: number; ownerName: string; shopName: string };
+export type LoadedGame = { kind: 'load'; state: GameState };
+
+export type MainToWorkerMessage =
+  | { type: 'INIT'; game: NewGame | LoadedGame }
+  | { type: 'COMMAND'; command: Command }
+  | { type: 'SET_SPEED'; speed: Speed }
+  | { type: 'REQUEST_SAVE'; slot: SaveSlot };
+
+export interface PerfStats {
+  tickP50Ms: number;
+  tickP95Ms: number;
+  ticksPerSecond: number;
+  agents: number;
+}
+
+export type WorkerToMainMessage =
+  | { type: 'INIT_REJECTED'; violations: NameRuleViolation[] }
+  | { type: 'UI_SNAPSHOT'; snapshot: UiSnapshot; speed: Speed }
+  | { type: 'EVENTS'; events: SimEvent[] }
+  | { type: 'DAY_REPORT'; report: DayReport }
+  /** `file` is a SaveFile already encoded as JSON in the worker, keeping the main thread free. */
+  | { type: 'SAVE_DATA'; slot: SaveSlot; file: string }
+  | { type: 'PERF'; stats: PerfStats };

@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { clamp } from '@sim/core/math';
+import { clamp } from '@/sim/core/math';
 
 describe('clamp', () => {
   it('keeps a value inside the range', () => {
