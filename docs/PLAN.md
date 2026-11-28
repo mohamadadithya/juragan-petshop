@@ -19,7 +19,7 @@ Juragan Petshop adalah game manajemen berbasis web: pemain membangun petshop dar
 - WebAssembly; baru dipertimbangkan bila profiler menunjukkan hot path (lihat Parking lot).
 - Monetisasi, iklan, rilis ke app store.
 - Dukungan mobile penuh; target utama desktop, layout cukup tidak rusak di tablet.
-- Grafis 3D.
+- Grafis 3D (gaya isometrik 2D tetap boleh: proyeksi di renderer, bukan model 3D).
 
 **Definisi sukses**
 
@@ -60,7 +60,7 @@ Stack web biasa tanpa game engine penuh dan tanpa WebAssembly; versi dipasang di
 | Bahasa | TypeScript, `strict: true`, `noUncheckedIndexedAccess: true` | State game kompleks butuh tipe ketat |
 | UI | Svelte 5 (runes) | Reaktivitas halus, bundle kecil, sudah dikuasai |
 | Simulasi | TypeScript murni di Web Worker | Main thread bebas dari logika game |
-| Render dunia | PixiJS v8 (mulai Fase 3) | Sprite batching di GPU, cocok untuk 2D berbasis tile |
+| Render dunia | PixiJS v8 (mulai Fase 3), tampilan isometrik 2:1 | Sprite batching di GPU, cocok untuk 2D berbasis tile; proyeksi cukup di renderer |
 | Penyimpanan | IndexedDB lewat `idb-keyval` | Async, tidak memblok, kapasitas besar |
 | Test unit | Vitest + `@vitest/web-worker` | Satu konfigurasi dengan Vite, worker bisa dites |
 | Test properti | fast-check | Mencari pelanggaran invarian dengan input acak |
@@ -69,7 +69,7 @@ Stack web biasa tanpa game engine penuh dan tanpa WebAssembly; versi dipasang di
 | Kualitas kode | ESLint (flat config), Prettier, `svelte-check` | Aturan larangan import dan API di `src/sim` |
 | Package manager | pnpm | Cepat, lockfile ketat |
 | CI/CD | GitHub Actions → GitHub Pages | Gratis; tidak butuh header COOP/COEP karena tidak memakai `SharedArrayBuffer` |
-| Aset | Bentuk placeholder dulu, lalu asset pack berlisensi CC0 (misalnya Kenney) | Pengembangan tidak tertahan oleh art |
+| Aset | Digambar lewat kode: balok isometrik 3 warna dan karakter sederhana dengan PixiJS Graphics, dijadikan texture sekali saat mulai | Konsisten, tajam di semua zoom, tanpa file gambar dan tanpa pipeline art |
 
 Sengaja tidak dipakai: Phaser atau engine game lain, React, library state eksternal, WebAssembly, `SharedArrayBuffer`.
 
@@ -295,12 +295,15 @@ Dua jalur keluar tanpa transaksi (pergi tanpa beli dan pergi kesal) adalah sinya
 - Model yang sama dipakai Fase 1 (sebelum ada agen), oleh script `simulate.ts`, dan untuk balancing.
 - Syarat: selisih omzet mode agen dan mode agregat dalam 30 hari ≤ 10% pada seed yang sama.
 
-**Rendering (PixiJS)**
+**Rendering (PixiJS, isometrik)**
 
-- Tilemap statis dalam satu container yang di-cache; agen dalam container terpisah.
-- Semua sprite dari satu atlas. Sprite di-pool per id agen: dibuat sekali, disembunyikan saat agen keluar, dipakai ulang.
-- Animasi (jalan, diam, bekerja) dipilih renderer dari field `state` di `RENDER_FRAME`; worker tidak tahu soal frame animasi.
+- Sim tetap memakai grid persegi; hanya renderer yang memproyeksikannya ke isometrik 2:1 (tile 64 × 32 px).
+- Lantai dan rumput adalah satu lapisan statis yang di-cache. Dinding, rak, meja kasir, dan orang ada di satu lapisan yang diurutkan berdasarkan kedalaman (x + y di grid), sehingga orang di belakang rak tertutup rak.
+- Dinding di sisi penonton digambar rendah (cut-away) agar isi toko tetap terlihat.
+- Semua grafis digambar lewat kode dan dijadikan texture sekali saat mulai. Sprite di-pool per id agen: dibuat sekali, disembunyikan saat agen keluar, dipakai ulang.
+- Animasi (jalan, diam, bekerja) dan arah hadap (sprite depan atau belakang) dipilih renderer dari field `state` dan `facing` di `RENDER_FRAME`; worker tidak tahu soal frame animasi.
 - Emote di atas kepala (senang, bingung karena rak kosong, marah) berupa sprite, bukan teks DOM.
+- Dunia mengisi seluruh layar; HUD, panel stok, ringkasan hari, laporan harian, dan notifikasi melayang di atasnya. Kamera membingkai toko di bagian layar yang tidak tertutup UI, sampai pemain menggeser atau zoom.
 - Kamera bisa pan dan zoom dalam batas peta; resolusi mengikuti `devicePixelRatio`, maksimal 2.
 
 ## 8. Anggaran performa
@@ -392,7 +395,7 @@ DoD:
 - [x] `customerName(seed, id)` untuk tooltip hover dan toast bernama.
 - [x] Satu kasir default (pemilik) melayani antrean.
 - [x] `RENDER_FRAME` sebagai `Float32Array` transferable, ≤ 20 Hz.
-- [x] `render/`: tilemap PixiJS, pool sprite, interpolasi, kamera; bentuk placeholder dulu, lalu aset CC0 (aset CC0 ditunda ke Fase 6, disetujui saat Fase 3 dimulai).
+- [x] `render/`: tilemap PixiJS, pool sprite, interpolasi, kamera; bentuk placeholder dulu, lalu aset CC0 (diganti: art isometrik digambar lewat kode dan dunia layar penuh, disetujui setelah Fase 3).
 - [x] Emote senang, bingung, marah.
 - [x] `scripts/bench.ts`.
 
@@ -443,6 +446,7 @@ DoD:
 - [ ] Tutorial 5 langkah untuk hari pertama.
 - [ ] Pengaturan: volume, kecepatan default, reduced motion.
 - [ ] Aksesibilitas: semua panel bisa dioperasikan dengan keyboard; kontras teks UI memenuhi WCAG AA.
+- [ ] Polish art isometrik: animasi langkah, dekorasi toko, lingkungan di luar kios (jalan, trotoar, pepohonan).
 - [ ] Suara (opsional).
 - [ ] Hilangkan 2 long task > 50 ms saat toko tutup dengan throttle CPU 4× (render kartu laporan + layout ulang; sisa dari Fase 2 dan 3, lihat `docs/perf.md`).
 - [ ] README: GIF demo, diagram arsitektur, tabel angka dari `docs/perf.md`, cara menjalankan.
@@ -547,7 +551,7 @@ Risiko terbesar adalah scope creep dan game yang ternyata tidak seru, jadi loop 
 | Ekonomi rusak atau ada strategi dominan | KPI keluar dari pita target | Bot + `pnpm balance` setiap kali angka berubah |
 | Performa turun diam-diam | Angka di `docs/perf.md` memburuk antar fase | Ukur di akhir setiap fase; benchmark di CI (tidak memblok) |
 | Simulasi tidak deterministik | Test hash gagal secara acak | Larangan `Math.random`/`Date.now` lewat lint; stream RNG per sistem |
-| Aset art menghambat | Fase 3 tertahan menunggu gambar | Placeholder bentuk; asset pack CC0; gaya visual sederhana dan konsisten |
+| Aset art menghambat | Fase tertahan menunggu gambar | Art digambar lewat kode (balok isometrik, karakter sederhana); gaya visual sederhana dan konsisten |
 | Save rusak setelah update | Load gagal di versi baru | `schemaVersion` + migrasi + test round-trip |
 | Kehilangan motivasi | Jeda lebih dari 2 minggu | Fase kecil yang selalu bisa dimainkan; devlog publik per fase |
 
