@@ -29,6 +29,7 @@ test('5 minutes at 4x stay free of long tasks', async ({ page }) => {
   await page.getByLabel('Nama toko').fill('Toko Budi');
   await page.getByRole('button', { name: 'Buka toko' }).click();
   await page.keyboard.press('`');
+  await page.getByTestId('prepare').getByRole('button', { name: 'Buka toko hari 1' }).click();
   await page.getByRole('button', { name: '4x' }).click();
 
   const longTasksAtStart = await readNumber(page, 'dev-long-tasks');

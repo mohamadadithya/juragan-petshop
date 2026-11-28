@@ -17,8 +17,7 @@
     onSave: () => void;
   } = $props();
 
-  const closed = $derived(game.report !== null);
-  const speedLocked = $derived(closed || snapshot.status !== 'running');
+  const speedLocked = $derived(game.closed || snapshot.status !== 'running');
 </script>
 
 <header class="card hud">
@@ -33,7 +32,7 @@
       {id.hud.day(snapshot.day, id.weekdays[snapshot.dayOfWeek] ?? '')}
     </span>
     <strong class="number" data-testid="clock">
-      {closed ? id.hud.closed : formatClock(snapshot.hour, snapshot.minute)}
+      {game.closed ? id.hud.closed : formatClock(snapshot.hour, snapshot.minute)}
     </strong>
   </div>
 

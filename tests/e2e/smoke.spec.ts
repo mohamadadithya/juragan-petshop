@@ -14,6 +14,13 @@ test('plays the first day and shows the daily report', async ({ page }) => {
   await catFood.getByRole('button', { name: /^Pesan/ }).click();
   await expect(catFood).toContainText('+10 tiba pagi');
 
+  // PLAN section 6: the game starts closed; orders placed while preparing are there at opening.
+  const prepare = page.getByTestId('prepare');
+  await expect(prepare).toContainText('Persiapan hari pertama');
+  await expect(page.getByTestId('clock')).toHaveText('Tutup');
+  await prepare.getByRole('button', { name: 'Buka toko hari 1' }).click();
+  await expect(catFood).not.toContainText('tiba pagi');
+  await expect(catFood).toContainText(/Rak \d+\/50/);
   await page.getByRole('button', { name: '4x' }).click();
   const report = page.getByTestId('day-report');
   await expect(report).toBeVisible({ timeout: 30_000 });
@@ -63,6 +70,7 @@ test('changes a sell price while the day is running', async ({ page }) => {
   await page.getByLabel('Nama pemilik').fill('Budi');
   await page.getByLabel('Nama toko').fill('Toko Budi');
   await page.getByRole('button', { name: 'Buka toko' }).click();
+  await page.getByTestId('prepare').getByRole('button', { name: 'Buka toko hari 1' }).click();
   await page.getByRole('button', { name: '4x' }).click();
 
   const toy = page.getByTestId('stock-pet-toy');

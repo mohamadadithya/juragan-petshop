@@ -239,8 +239,21 @@ class GameStore {
     this.#send({ type: 'SET_SPEED', speed });
   };
 
-  /** Closes the daily report and opens the shop for the next day (PLAN section 6). */
-  openNextDay = () => {
+  /**
+   * True before day 1 opens: the player prepares (orders, prices) and opens the shop
+   * themselves; orders placed now are on the shelves at opening (PLAN section 6).
+   */
+  get preparing(): boolean {
+    return this.snapshot?.tick === 0;
+  }
+
+  /** The shop is closed: preparing for day 1, or the night after a day (report open). */
+  get closed(): boolean {
+    return this.preparing || this.report !== null;
+  }
+
+  /** Closes the daily report (if any) and opens the shop at the chosen speed (PLAN section 6). */
+  openShop = () => {
     this.report = null;
     this.setSpeed(this.playSpeed);
   };

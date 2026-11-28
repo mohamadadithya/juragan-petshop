@@ -3,6 +3,7 @@
   import BankruptDialog from './BankruptDialog.svelte';
   import DayReportCard from './DayReportCard.svelte';
   import Hud from './Hud.svelte';
+  import PrepareCard from './PrepareCard.svelte';
   import SaveDialog from './SaveDialog.svelte';
   import StockPanel from './StockPanel.svelte';
   import TodayCard from './TodayCard.svelte';
@@ -80,6 +81,10 @@
     {#if game.report}
       <div class="report-layer">
         <DayReportCard report={game.report} />
+      </div>
+    {:else if game.preparing}
+      <div class="report-layer">
+        <PrepareCard />
       </div>
     {/if}
   </div>

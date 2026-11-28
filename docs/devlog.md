@@ -165,3 +165,11 @@ Arahkan kursor ke seseorang untuk melihat nama dan apa yang sedang ia lakukan.
   - Ringkasan hari tetap tampil di layar sempit.
   - Logika isometrik murni dipindah ke `render/iso.ts` dan diberi test; warna outline kini satu sumber; nama singkatan diganti nama lengkap.
 - HUD diberi ikon emoji bawaan sistem (📅 💰 ⭐ ⏸️ ▶️ ⏩ ⏭️ 📦 💾 ☰), dengan label teks tetap ada.
+
+## Persiapan hari pertama (2026-11-28)
+
+- **Permainan kini dimulai dengan toko tutup.** Pemain memesan stok dan mengatur harga, lalu menekan "Buka toko hari 1".
+  - Pesanan yang dibuat saat persiapan sudah ada di rak saat toko buka. Ini aturan yang sama dengan pesanan malam: awal permainan sekarang dihitung sebagai "toko tutup".
+  - Sebelumnya hari 1 selalu dimulai dengan rak kosong: pembeli bingung dan reputasi turun sekitar 6.
+- **Pita balancing:** "laba pertama Wajar di hari 2–5" tidak bermakna lagi, karena Wajar kini untung di hari 1 di semua seed (Rp 251–557 ribu). Penggantinya, yang disetujui: "saldo kas kembali ke modal awal di hari 5–10". Hasilnya hari 6–8, median 7.
+- **Serakah:** kini bangkrut di median hari 25 (pita `< 30` tetap memakai median, sesuai keputusan). Ada 8 dari 20 seed yang baru bangkrut di hari 32–45.

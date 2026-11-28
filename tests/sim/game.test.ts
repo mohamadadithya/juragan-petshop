@@ -75,8 +75,16 @@ describe('step', () => {
     expect(state.today.stockedOut).not.toContain('pet-toy');
   });
 
-  it('delivers an order at the start of the next day', () => {
+  it('puts an order placed while preparing on the shelf when day 1 opens', () => {
     const state = newGame();
+    step(state, [{ type: 'BUY_STOCK', productId: 'pet-toy', packs: 1 }]);
+    expect(state.pendingOrders).toEqual([]);
+    expect(state.today.stockedOut).not.toContain('pet-toy');
+  });
+
+  it('delivers an order placed during the day at the start of the next day', () => {
+    const state = newGame();
+    step(state, []);
     step(state, [{ type: 'BUY_STOCK', productId: 'pet-toy', packs: 1 }]);
     while (state.tick < TICKS_PER_DAY) step(state, []);
     expect(state.inventory[4]?.shelf).toBe(0);
