@@ -338,12 +338,12 @@ Fase 2 adalah gate terpenting: bila loop ekonomi belum seru di sini, perbaiki du
 
 ### Fase 0 — Fondasi (±1 minggu)
 
-- [ ] Inisialisasi Vite + Svelte 5 + TypeScript strict dengan pnpm; ESLint flat config, Prettier, `svelte-check`.
-- [ ] `tsconfig.sim.json` tanpa lib DOM; ESLint `no-restricted-imports` untuk `src/sim` dan `no-restricted-properties` untuk `Math.random`, `Date.now`, `performance.now` di `src/sim`.
-- [ ] Vitest, fast-check, Playwright terpasang, masing-masing dengan satu test contoh.
-- [ ] Worker tersambung lewat `protocol.ts` bertipe: main mengirim `PING`, worker membalas `PONG`.
-- [ ] GitHub Actions: lint, typecheck, test, build; deploy ke GitHub Pages dari branch `main`.
-- [ ] `docs/PLAN.md`, template `docs/perf.md` dan `docs/devlog.md`, serta `CLAUDE.md` ringkas.
+- [x] Inisialisasi Vite + Svelte 5 + TypeScript strict dengan pnpm; ESLint flat config, Prettier, `svelte-check`.
+- [x] `tsconfig.sim.json` tanpa lib DOM; ESLint `no-restricted-imports` untuk `src/sim` dan `no-restricted-properties` untuk `Math.random`, `Date.now`, `performance.now` di `src/sim`.
+- [x] Vitest, fast-check, Playwright terpasang, masing-masing dengan satu test contoh.
+- [x] Worker tersambung lewat `protocol.ts` bertipe: main mengirim `PING`, worker membalas `PONG`.
+- [x] GitHub Actions: lint, typecheck, test, build; deploy ke GitHub Pages dari branch `main`.
+- [x] `docs/PLAN.md`, template `docs/perf.md` dan `docs/devlog.md`, serta `CLAUDE.md` ringkas.
 
 DoD:
 
