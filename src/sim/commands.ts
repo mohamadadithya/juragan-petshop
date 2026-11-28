@@ -2,7 +2,7 @@ import { config } from './config';
 import { products, type ProductDefinition } from './content/products';
 import { itemAt } from './core/array';
 import { record } from './core/ledger';
-import { dayOf } from './core/time';
+import { dayOf, isClosed } from './core/time';
 import type { GameState, ProductStock } from './core/types';
 import { pendingQuantity } from './systems/inventory';
 
@@ -35,10 +35,12 @@ function buyStock(
   if (cost > state.money) return 'INSUFFICIENT_FUNDS';
 
   record(state, { tick: state.tick, kind: 'STOCK_PURCHASE', amount: -cost });
+  // A night order belongs to the day that just closed, so it arrives at the next opening.
+  const orderDay = isClosed(state.tick) ? dayOf(state.tick) - 1 : dayOf(state.tick);
   state.pendingOrders.push({
     productId: stock.productId,
     quantity,
-    arrivalDay: dayOf(state.tick) + config.supplierLeadDays,
+    arrivalDay: orderDay + config.supplierLeadDays,
   });
   return null;
 }

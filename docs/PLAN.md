@@ -218,7 +218,7 @@ MVP berisi satu kios, lima produk, pembeli, harga, stok, dan laporan harian. Sem
 | Pakan anjing kering 1 kg | 35.000 | 48.000 | 15 | 10 |
 | Mainan hewan | 15.000 | 25.000 | 10 | 10 |
 
-- Pesanan ke supplier datang besok pagi (lead time 1 hari), jadi keputusan stok harus direncanakan.
+- Pesanan ke supplier datang besok pagi (lead time 1 hari), jadi keputusan stok harus direncanakan. Pesanan yang dibuat saat toko tutup (layar laporan harian) tiba saat toko buka berikutnya; awal permainan dihitung sudah buka, jadi hari 1 tetap tanpa stok.
 - Kapasitas rak MVP: 50 unit per produk (dinaikkan dari 20 di Fase 1: rak 20 selalu kosong sehingga reputasi bot Wajar jatuh ke ±1 di hari 60); kelebihan masuk gudang (gudang aktif mulai Fase 4, sebelumnya pesanan dibatasi kapasitas rak).
 
 **Model pembeli**

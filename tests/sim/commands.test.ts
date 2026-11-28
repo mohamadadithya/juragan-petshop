@@ -3,6 +3,7 @@ import { type Command } from '@sim';
 import { applyCommand } from '@sim/commands';
 import { config } from '@sim/config';
 import { products } from '@sim/content/products';
+import { TICKS_PER_DAY } from '@sim/core/time';
 import { newGame } from './helpers';
 
 describe('BUY_STOCK', () => {
@@ -16,6 +17,17 @@ describe('BUY_STOCK', () => {
     expect(state.pendingOrders).toEqual([
       { productId: 'cat-dry-food-1kg', quantity: 10, arrivalDay: 2 },
     ]);
+  });
+
+  it.each([
+    { label: 'at game start', tick: 0, arrivalDay: 2 },
+    { label: 'during the day', tick: TICKS_PER_DAY + 1, arrivalDay: 3 },
+    { label: 'at night, after day 1 closed', tick: TICKS_PER_DAY, arrivalDay: 2 },
+  ])('arrives at the next opening when ordered $label', ({ tick, arrivalDay }) => {
+    const state = newGame();
+    state.tick = tick;
+    applyCommand(state, { type: 'BUY_STOCK', productId: 'pet-toy', packs: 1 });
+    expect(state.pendingOrders[0]?.arrivalDay).toBe(arrivalDay);
   });
 
   it('keeps shelf + pending within shelf capacity', () => {

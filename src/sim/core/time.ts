@@ -12,6 +12,14 @@ export function hourOf(tick: number): number {
   return config.openHour + Math.floor((tick % TICKS_PER_DAY) / TICKS_PER_HOUR);
 }
 
+/**
+ * True between two days: at a day's first tick, before that day's step runs.
+ * Game start (tick 0) counts as already open, so day 1 never gets same-day stock.
+ */
+export function isClosed(tick: number): boolean {
+  return tick > 0 && tick % TICKS_PER_DAY === 0;
+}
+
 /** Day 1 is a Monday, so days 6 and 7 of each week are Saturday and Sunday. */
 export function isWeekend(day: number): boolean {
   return (day - 1) % 7 >= 5;

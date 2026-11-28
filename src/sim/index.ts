@@ -77,7 +77,7 @@ function applyCommands(state: GameState, commands: readonly Command[], events: S
 
 /**
  * Advances the game by one tick, mutating `state` in place, and returns the events of that tick.
- * Order per tick: deliveries (at opening), commands, customers (each hour), closing.
+ * Order per tick: commands, deliveries (at opening), customers (each hour), closing.
  */
 export function step(state: GameState, commands: readonly Command[]): SimEvent[] {
   const events: SimEvent[] = [];
@@ -87,8 +87,9 @@ export function step(state: GameState, commands: readonly Command[]): SimEvent[]
   }
 
   const minuteOfDay = state.tick % TICKS_PER_DAY;
-  if (minuteOfDay === 0) deliverOrders(state);
+  // Commands first, so orders placed overnight are delivered at this opening.
   applyCommands(state, commands, events);
+  if (minuteOfDay === 0) deliverOrders(state);
   if (minuteOfDay % TICKS_PER_HOUR === 0) simulateHour(state, events);
 
   state.tick += 1;
