@@ -1,0 +1,6 @@
+/** Index into an array whose length is known to match, failing loudly instead of returning undefined. */
+export function itemAt<T>(items: readonly T[], index: number): T {
+  const item = items[index];
+  if (item === undefined) throw new Error(`No item at index ${index}`);
+  return item;
+}
