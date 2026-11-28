@@ -1,13 +1,10 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { failOnReload, readNumber } from './devPage';
 
 // PLAN Phase 2 DoD: 0 long tasks > 50 ms during 5 minutes of play at 4x; UI updates <= 4 per second.
 const PLAY_MS = 5 * 60_000;
 // PLAN section 8: also measure with 4x CPU throttling (`CPU_THROTTLE=4 pnpm test:perf`).
 const CPU_THROTTLE = Number(process.env.CPU_THROTTLE ?? 1);
-
-async function readNumber(page: Page, testId: string): Promise<number> {
-  return Number(await page.getByTestId(testId).textContent());
-}
 
 test('5 minutes at 4x stay free of long tasks', async ({ page }) => {
   if (CPU_THROTTLE > 1) {
@@ -32,6 +29,7 @@ test('5 minutes at 4x stay free of long tasks', async ({ page }) => {
   await page.getByTestId('closed-shop').getByRole('button', { name: 'Buka toko hari 1' }).click();
   await page.getByRole('button', { name: '4x' }).click();
 
+  const expectSamePage = failOnReload(page);
   const longTasksAtStart = await readNumber(page, 'dev-long-tasks');
   const uiUpdatesAtStart = await readNumber(page, 'dev-ui-total');
   const startedAt = Date.now();
@@ -44,6 +42,7 @@ test('5 minutes at 4x stay free of long tasks', async ({ page }) => {
       await openNextDay.click();
     }
     await page.waitForTimeout(1000);
+    expectSamePage();
   }
   const seconds = (Date.now() - startedAt) / 1000;
   const log = await page.evaluate(
