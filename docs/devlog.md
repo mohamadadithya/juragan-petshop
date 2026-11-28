@@ -35,3 +35,44 @@
   - `weightedIndex` melempar error bila tidak ada bobot positif;
   - pakai ulang `hourOf` dan pack size produk, serta import lewat barrel `@sim`.
     Hasil `pnpm balance` tidak berubah.
+
+## Devlog #1 — Fase 2: sudah bisa dimainkan (2026-11-28)
+
+Demo: https://mohamadadithya.github.io/juragan-petshop/
+
+Juragan Petshop sekarang bisa dimainkan dari awal sampai bangkrut:
+
+- isi nama pemilik dan nama toko
+- pesan stok ke supplier dan atur harga jual
+- jalankan hari di 1x, 2x, atau 4x
+- baca laporan harian saat toko tutup
+- simpan permainan ke 3 slot, plus simpan otomatis tiap akhir hari
+
+Belum ada peta atau pembeli yang berjalan. Itu masuk Fase 3.
+
+**Arsitektur**
+
+- Simulasi berjalan di Web Worker. Main thread hanya menerima snapshot kecil maksimal 4 kali per detik, dan komponen Svelte tidak pernah diperbarui per frame.
+- Loop worker (`src/worker/loop.ts`) memakai jam yang diinjeksi, jadi kecepatan, jeda di akhir hari, batas 4 Hz, dan save bisa dites tanpa timer sungguhan.
+- Command dari UI langsung diterapkan pada tick berjalan, termasuk saat jeda. Hasilnya sama dengan menerapkannya di awal tick berikutnya, tapi pemain langsung melihat pesanannya.
+- Aturan permainan tetap satu sumber di `src/sim`: panjang nama, jumlah pak yang muat di rak, dan harga maksimum dihitung sim lalu dikirim lewat snapshot. UI tidak menghitung ulang.
+- Save berupa JSON di IndexedDB dengan `schemaVersion` dan kerangka migrasi. Round-trip save → load menghasilkan hash state yang sama.
+
+**Keputusan selama Fase 2**
+
+- Pesanan yang dibuat saat toko tutup tiba saat toko buka berikutnya. Sebelumnya pesanan malam baru tiba lusa. Hasil `pnpm balance` tidak berubah.
+- Laporan harian tidak menutupi panel stok, supaya pemain bisa memesan untuk besok sebelum membuka toko.
+- Test worker sungguhan dipisah ke project Vitest sendiri, karena emulasi web worker menimpa data coverage sim.
+
+**Angka**
+
+- 0 long task > 50 ms selama 5 menit bermain di 4x.
+- Dengan throttle CPU 4× masih ada long task: 2 di build produksi (58 dan 76 ms) dan 7 di dev server, semuanya saat toko tutup. Dua penyebab ditemukan lewat trace dan Long Animation Frames:
+  - Autosave: state penuh disalin ke main thread lalu di-`JSON.stringify` di sana. **Sudah diperbaiki**: file save kini di-encode di worker, sehingga dev turun dari 11 ke 7 dan `SAVE_DATA` tinggal 3 ms.
+  - Render kartu laporan dan layout ulang halaman, sekitar 12–16 ms di CPU normal. **Belum diperbaiki**: dicoba `contain: content`, tidak membantu. Dievaluasi lagi di Fase 3 saat tata letak berubah untuk canvas.
+- Update UI rata-rata 3,85 per detik, maksimal 4.
+- Bundle JS awal 26,97 KB gzip.
+- Coverage `src/sim` 99,15%.
+
+**Playtest 15 menit**
+_Belum dilakukan. Diisi setelah playtest: 3 hal paling membosankan._

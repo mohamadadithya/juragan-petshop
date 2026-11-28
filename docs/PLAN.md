@@ -369,12 +369,12 @@ DoD:
 
 ### Fase 2 — Worker + UI ekonomi, sudah bisa dimainkan (±2 minggu)
 
-- [ ] `sim.worker.ts`: loop akumulator, kecepatan pause/1x/2x/4x, kirim `UI_SNAPSHOT`, `EVENTS`, `DAY_REPORT`.
-- [ ] `bridge`: klien worker + state rune Svelte.
-- [ ] Layar game baru: input nama pemilik dan nama toko dengan validasi; keduanya tampil di HUD, laporan harian, dan slot save.
-- [ ] UI: HUD (nama toko, uang, jam, hari, reputasi, kontrol kecepatan), panel stok dan harga, pesan ke supplier, dialog laporan harian, toast event.
-- [ ] Save/load: autosave tiap akhir hari, 3 slot manual, `schemaVersion` + migrasi.
-- [ ] Overlay dev; semua teks dari `i18n/id.ts`.
+- [x] `sim.worker.ts`: loop akumulator, kecepatan pause/1x/2x/4x, kirim `UI_SNAPSHOT`, `EVENTS`, `DAY_REPORT`.
+- [x] `bridge`: klien worker + state rune Svelte.
+- [x] Layar game baru: input nama pemilik dan nama toko dengan validasi; keduanya tampil di HUD, laporan harian, dan slot save.
+- [x] UI: HUD (nama toko, uang, jam, hari, reputasi, kontrol kecepatan), panel stok dan harga, pesan ke supplier, dialog laporan harian, toast event.
+- [x] Save/load: autosave tiap akhir hari, 3 slot manual, `schemaVersion` + migrasi.
+- [x] Overlay dev; semua teks dari `i18n/id.ts`.
 
 DoD:
 
