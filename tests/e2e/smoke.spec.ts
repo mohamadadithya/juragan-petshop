@@ -14,6 +14,8 @@ test('plays the first day and shows the daily report', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Toko Budi' })).toBeVisible();
 
   const catFood = page.getByTestId('stock-cat-dry-food-1kg');
+  // The product art from the shelves shows next to the name.
+  await expect(catFood.locator('img.icon')).toHaveAttribute('src', /^data:image\//);
   await catFood.getByRole('button', { name: /^Pesan/ }).click();
   await expect(catFood).toContainText('+10 tiba pagi');
 

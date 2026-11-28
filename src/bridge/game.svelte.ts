@@ -250,11 +250,14 @@ class GameStore {
         if (this.snapshot) renderer.setShelfStock(shelfStockOf(this.snapshot));
         if (this.#lastFrame) renderer.pushFrame(this.#lastFrame);
         renderer.onHover(this.#hover);
-        renderer
-          .productIcons()
-          .then((icons) => (this.productIcons = icons))
-          // Icons are decoration: the stock panel works without them.
-          .catch(() => {});
+        // Read back once per session: extracting every texture is a main-thread burst.
+        if (Object.keys(this.productIcons).length === 0) {
+          renderer
+            .productIcons()
+            .then((icons) => (this.productIcons = icons))
+            // Icons are decoration: the stock panel works without them.
+            .catch(() => {});
+        }
         renderer.onTileClick(this.#clickTile);
         this.#showLayoutEdit();
       })
