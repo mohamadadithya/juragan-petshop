@@ -8,6 +8,13 @@ export interface GameRun {
   bankruptDay: number | null;
 }
 
+/** Share of arriving customers who left angry over the given days (0-1). */
+export function leftAngryShare(reports: readonly DayReport[]): number {
+  const arrived = reports.reduce((sum, report) => sum + report.customersArrived, 0);
+  const angry = reports.reduce((sum, report) => sum + report.customersLeftAngry, 0);
+  return arrived === 0 ? 0 : angry / arrived;
+}
+
 /** Plays `days` days headless, stopping early on bankruptcy. */
 export function runGame({ seed, days, bot }: { seed: number; days: number; bot: Bot }): GameRun {
   const state = createGame({ seed, ownerName: 'Bot', shopName: 'Toko Bot' });
