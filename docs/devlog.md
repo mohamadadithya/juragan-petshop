@@ -156,3 +156,12 @@ Arahkan kursor ke seseorang untuk melihat nama dan apa yang sedang ia lakukan.
 - **Dunia layar penuh:** HUD, panel stok (bisa disembunyikan; di layar sempit jadi lembar dari bawah), ringkasan hari, dan laporan harian melayang di atas dunia. Kamera membingkai toko di area yang tidak tertutup UI.
 - **Pemeriksaan:** dengan 50 agen dan throttle CPU 4×: 60 fps, scripting 0,9 ms/frame; e2e tetap lulus.
 - **Pelajaran:** screenshot dari Chromium headless-shell sempat menunjukkan blok putih di canvas. Itu artefak WebGL yang dirender di CPU; dengan Chromium penuh tampilannya benar. Pemeriksaan visual kini memakai Chromium penuh.
+- Code review PR #4 (`/code-review high`) menemukan 9 masalah, semuanya valid dan sudah diperbaiki:
+  - Batas kamera kini menghormati area yang tertutup UI. Sebelumnya batas itu membatalkan pembingkaian, sehingga dinding belakang tertutup HUD.
+  - Kamera dibingkai ulang setelah canvas berubah ukuran.
+  - Klik biasa tidak lagi dihitung sebagai menggeser kamera.
+  - Grafis tetap tajam saat di-zoom: lantai digambar sebagai vektor, dan texture karakter dibuat untuk zoom 3× di layar 2×.
+  - Tooltip melewati orang yang tertutup rak atau meja kasir.
+  - Ringkasan hari tetap tampil di layar sempit.
+  - Logika isometrik murni dipindah ke `render/iso.ts` dan diberi test; warna outline kini satu sumber; nama singkatan diganti nama lengkap.
+- HUD diberi ikon emoji bawaan sistem (📅 💰 ⭐ ⏸️ ▶️ ⏩ ⏭️ 📦 💾 ☰), dengan label teks tetap ada.
