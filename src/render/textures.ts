@@ -1,5 +1,6 @@
 import { Graphics, Text, type Renderer, type Texture } from 'pixi.js';
 import type { RenderAgent } from '../sim';
+import { INK } from './iso';
 
 // Characters drawn in code (isometric style): feet at the texture's bottom centre.
 
@@ -22,8 +23,14 @@ export interface AgentTextures {
 }
 
 /** A small person: shadow, legs, rounded body, head; the back view hides the face. */
-function person(renderer: Renderer, shirt: number, view: BodyView, apron?: number): Texture {
-  const g = new Graphics()
+function person(
+  renderer: Renderer,
+  resolution: number,
+  shirt: number,
+  view: BodyView,
+  apron?: number,
+): Texture {
+  const figure = new Graphics()
     .ellipse(0, 0, 10, 4.5)
     .fill({ color: 0x000000, alpha: 0.18 })
     .roundRect(-5, -11, 4, 11, 2)
@@ -32,20 +39,20 @@ function person(renderer: Renderer, shirt: number, view: BodyView, apron?: numbe
     .fill(PANTS)
     .roundRect(-7.5, -27, 15, 18, 6)
     .fill(shirt)
-    .stroke({ color: 0x2d2a26, width: 1, alpha: 0.35 });
-  if (apron !== undefined) g.roundRect(-5.5, -22, 11, 13, 3).fill(apron);
-  g.circle(0, -33, 7).fill(SKIN).stroke({ color: 0x2d2a26, width: 1, alpha: 0.35 });
+    .stroke({ color: INK, width: 1, alpha: 0.35 });
+  if (apron !== undefined) figure.roundRect(-5.5, -22, 11, 13, 3).fill(apron);
+  figure.circle(0, -33, 7).fill(SKIN).stroke({ color: INK, width: 1, alpha: 0.35 });
   if (view === 'back') {
-    g.circle(0, -34, 7.2).fill(HAIR);
+    figure.circle(0, -34, 7.2).fill(HAIR);
   } else {
-    g.arc(0, -34, 7.2, Math.PI, 0).fill(HAIR).circle(3, -32.5, 1.1).fill(0x2d2a26);
+    figure.arc(0, -34, 7.2, Math.PI, 0).fill(HAIR).circle(3, -32.5, 1.1).fill(INK);
   }
-  const texture = renderer.generateTexture({ target: g, resolution: 3 });
-  g.destroy();
+  const texture = renderer.generateTexture({ target: figure, resolution });
+  figure.destroy();
   return texture;
 }
 
-function emoteTexture(renderer: Renderer, emote: VisibleEmote): Texture {
+function emoteTexture(renderer: Renderer, resolution: number, emote: VisibleEmote): Texture {
   const bubble = new Graphics()
     .circle(0, 0, 9)
     .fill(0xffffff)
@@ -56,24 +63,24 @@ function emoteTexture(renderer: Renderer, emote: VisibleEmote): Texture {
   });
   glyph.anchor.set(0.5);
   bubble.addChild(glyph);
-  const texture = renderer.generateTexture({ target: bubble, resolution: 3 });
+  const texture = renderer.generateTexture({ target: bubble, resolution });
   bubble.destroy({ children: true });
   return texture;
 }
 
-const views = (renderer: Renderer, shirt: number, apron?: number) => ({
-  front: person(renderer, shirt, 'front', apron),
-  back: person(renderer, shirt, 'back', apron),
-});
-
-export function createAgentTextures(renderer: Renderer): AgentTextures {
+/** All character and emote textures, rendered at `resolution` so they stay sharp when zoomed. */
+export function createAgentTextures(renderer: Renderer, resolution: number): AgentTextures {
+  const views = (shirt: number, apron?: number) => ({
+    front: person(renderer, resolution, shirt, 'front', apron),
+    back: person(renderer, resolution, shirt, 'back', apron),
+  });
   return {
-    customers: SHIRTS.map((shirt) => views(renderer, shirt)),
-    owner: views(renderer, OWNER_SHIRT, OWNER_APRON),
+    customers: SHIRTS.map((shirt) => views(shirt)),
+    owner: views(OWNER_SHIRT, OWNER_APRON),
     emote: {
-      happy: emoteTexture(renderer, 'happy'),
-      confused: emoteTexture(renderer, 'confused'),
-      angry: emoteTexture(renderer, 'angry'),
+      happy: emoteTexture(renderer, resolution, 'happy'),
+      confused: emoteTexture(renderer, resolution, 'confused'),
+      angry: emoteTexture(renderer, resolution, 'angry'),
     },
   };
 }

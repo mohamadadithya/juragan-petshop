@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest';
+import { clampAxis, depthOf, isFrontWall, mix, project, shades, tileCentre } from '@/render/iso';
+import type { WorldView } from '@/worker/protocol';
+
+describe('isometric projection', () => {
+  it('maps grid corners to a 2:1 diamond grid', () => {
+    expect(project(0, 0)).toEqual({ x: 0, y: 0 });
+    expect(project(1, 0)).toEqual({ x: 32, y: 16 });
+    expect(project(0, 1)).toEqual({ x: -32, y: 16 });
+    expect(tileCentre(0, 0)).toEqual({ x: 0, y: 16 });
+  });
+
+  it('draws things further down-right later (closer to the viewer)', () => {
+    expect(depthOf(2, 3)).toBeGreaterThan(depthOf(2, 2));
+    expect(depthOf(3, 2)).toBe(depthOf(2, 3));
+  });
+});
+
+describe('colours', () => {
+  it('mixes two colours channel by channel', () => {
+    expect(mix(0x102030, 0xffffff, 0)).toBe(0x102030);
+    expect(mix(0x102030, 0xffffff, 1)).toBe(0xffffff);
+    expect(mix(0x000000, 0xffffff, 0.5)).toBe(0x808080);
+  });
+
+  it('shades a block: lit top, darker left, darkest right', () => {
+    const { top, left, right } = shades(0xb79a7a);
+    expect(top).toBe(0xb79a7a);
+    expect(left & 0xff).toBeLessThan(top & 0xff);
+    expect(right & 0xff).toBeLessThan(left & 0xff);
+  });
+});
+
+describe('cut-away walls', () => {
+  // A room of 2 x 1 floor tiles inside walls.
+  const world: WorldView = {
+    width: 4,
+    height: 3,
+    tiles: [
+      'WALL',
+      'WALL',
+      'WALL',
+      'WALL',
+      'WALL',
+      'FLOOR',
+      'FLOOR',
+      'WALL',
+      'WALL',
+      'WALL',
+      'WALL',
+      'WALL',
+    ],
+    shelves: [],
+  };
+
+  it('keeps back walls tall and lowers walls between the viewer and the room', () => {
+    expect(isFrontWall(world, 0, 0)).toBe(false);
+    expect(isFrontWall(world, 3, 0)).toBe(false);
+    expect(isFrontWall(world, 1, 2)).toBe(true);
+    expect(isFrontWall(world, 3, 1)).toBe(true);
+    // The front corner only touches the room diagonally.
+    expect(isFrontWall(world, 3, 2)).toBe(true);
+  });
+});
+
+describe('clampAxis (camera)', () => {
+  it('centres content that fits inside the visible area', () => {
+    // Content 100 px wide starting at 0; visible area from 200 to 600.
+    expect(clampAxis(0, { start: 0, size: 100 }, { start: 200, size: 400 }, 0)).toBe(350);
+  });
+
+  it('keeps larger content covering the visible area, with some slack', () => {
+    const content = { start: 0, size: 1000 };
+    const visible = { start: 100, size: 400 };
+    expect(clampAxis(500, content, visible, 20)).toBe(120);
+    expect(clampAxis(-2000, content, visible, 20)).toBe(-520);
+    expect(clampAxis(-200, content, visible, 20)).toBe(-200);
+  });
+});

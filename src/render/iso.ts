@@ -1,6 +1,11 @@
-import { type Graphics } from 'pixi.js';
+import type { TileKind } from '../sim';
+import type { WorldView } from '../worker/protocol';
 
-// Isometric projection (2:1). The sim keeps its square grid; only the renderer projects it.
+// Isometric projection (2:1) and other pure renderer maths, kept free of PixiJS so it can be
+// unit-tested. The sim keeps its square grid; only the renderer projects it.
+
+/** Ink colour for outlines and small details. */
+export const INK = 0x2d2a26;
 
 export const ISO_TILE = { width: 64, height: 32 } as const;
 
@@ -67,42 +72,39 @@ export const tileBox = (x: number, y: number, height: number, inset = 0): Box =>
   height,
 });
 
-const OUTLINE = { color: 0x2d2a26, width: 1, alpha: 0.25 };
+const isInside = (kind: TileKind) => kind !== 'VOID' && kind !== 'WALL';
 
-/** Draws the three visible faces of an isometric box: left, right, then the lit top. */
-export function drawBlock(graphics: Graphics, box: Box, colors: BlockColors): Graphics {
-  const { x0, y0, x1, y1, height, base = 0 } = box;
-  const top = base + height;
-  const corner = (gx: number, gy: number, lift: number) => {
-    const point = project(gx, gy);
-    return [point.x, point.y - lift];
-  };
-  graphics
-    .poly([
-      ...corner(x0, y1, base),
-      ...corner(x1, y1, base),
-      ...corner(x1, y1, top),
-      ...corner(x0, y1, top),
-    ])
-    .fill(colors.left)
-    .stroke(OUTLINE);
-  graphics
-    .poly([
-      ...corner(x1, y0, base),
-      ...corner(x1, y1, base),
-      ...corner(x1, y1, top),
-      ...corner(x1, y0, top),
-    ])
-    .fill(colors.right)
-    .stroke(OUTLINE);
-  graphics
-    .poly([
-      ...corner(x0, y0, top),
-      ...corner(x1, y0, top),
-      ...corner(x1, y1, top),
-      ...corner(x0, y1, top),
-    ])
-    .fill(colors.top)
-    .stroke(OUTLINE);
-  return graphics;
+export function kindAt(world: WorldView, x: number, y: number): TileKind {
+  const outside = x < 0 || y < 0 || x >= world.width || y >= world.height;
+  return outside ? 'VOID' : (world.tiles[y * world.width + x] ?? 'VOID');
+}
+
+/**
+ * A wall between the viewer and the room (the room lies up-left of it on screen): drawn low
+ * as a cut-away so people inside stay visible.
+ */
+export function isFrontWall(world: WorldView, x: number, y: number): boolean {
+  return [kindAt(world, x, y - 1), kindAt(world, x - 1, y), kindAt(world, x - 1, y - 1)].some(
+    isInside,
+  );
+}
+
+export interface Span {
+  start: number;
+  size: number;
+}
+
+/**
+ * Clamps a camera offset on one axis. `content` is in scaled pixels relative to the offset,
+ * `visible` is the part of the screen the UI leaves free. Content smaller than the visible
+ * area is centred in it; larger content may move until its edge is `slack` px past the
+ * visible edge.
+ */
+export function clampAxis(offset: number, content: Span, visible: Span, slack: number): number {
+  if (content.size <= visible.size) {
+    return visible.start + (visible.size - content.size) / 2 - content.start;
+  }
+  const max = visible.start - content.start + slack;
+  const min = visible.start + visible.size - (content.start + content.size) - slack;
+  return Math.min(max, Math.max(min, offset));
 }

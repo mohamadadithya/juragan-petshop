@@ -26,6 +26,7 @@ export default defineConfig({
             'tests/sim/**/*.test.ts',
             'tests/worker/**/*.test.ts',
             'tests/persistence/**/*.test.ts',
+            'tests/render/**/*.test.ts',
           ],
           exclude: [WORKER_INTEGRATION],
         },

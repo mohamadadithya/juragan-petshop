@@ -1,9 +1,10 @@
-import { Graphics, type Container } from 'pixi.js';
+import { Graphics } from 'pixi.js';
 import type { ProductId, TileKind } from '../sim';
 import type { WorldView } from '../worker/protocol';
-import { depthOf, diamond, drawBlock, mix, shades, tileBox } from './iso';
+import { drawBlock } from './blocks';
+import { depthOf, diamond, isFrontWall, mix, shades, tileBox } from './iso';
 
-// The static world in isometric style: a flat ground layer (cached) and standing objects
+// The static world in isometric style: a flat ground layer and standing objects
 // (walls, shelves, counter) that are depth-sorted together with the people.
 
 const GROUND: Record<TileKind, number> = {
@@ -30,11 +31,6 @@ const PRODUCT_COLORS: Record<ProductId, number> = {
 
 const xOf = (world: WorldView, tile: number) => tile % world.width;
 const yOf = (world: WorldView, tile: number) => Math.floor(tile / world.width);
-const kindAt = (world: WorldView, x: number, y: number): TileKind =>
-  x < 0 || y < 0 || x >= world.width || y >= world.height
-    ? 'VOID'
-    : (world.tiles[y * world.width + x] ?? 'VOID');
-const isInside = (kind: TileKind) => kind !== 'VOID' && kind !== 'WALL';
 
 export function drawGround(world: WorldView): Graphics {
   const ground = new Graphics();
@@ -46,19 +42,6 @@ export function drawGround(world: WorldView): Graphics {
     ground.poly(diamond(x, y)).fill(color);
   });
   return ground;
-}
-
-/**
- * Walls between the viewer and the room are drawn low (cut-away view), so people inside stay
- * visible; walls at the back are full height.
- */
-function wallHeight(world: WorldView, x: number, y: number): number {
-  const roomBehind = [
-    kindAt(world, x, y - 1),
-    kindAt(world, x - 1, y),
-    kindAt(world, x - 1, y - 1),
-  ].some(isInside);
-  return roomBehind ? WALL_HEIGHT.front : WALL_HEIGHT.back;
 }
 
 const SHELF_HEIGHT = 30;
@@ -81,14 +64,15 @@ function shelf(x: number, y: number, productId: ProductId): Graphics {
 }
 
 /** Standing objects, each with its depth so people can walk in front of and behind them. */
-export function createObjects(world: WorldView): Container[] {
-  const objects: Container[] = [];
+export function createObjects(world: WorldView): Graphics[] {
+  const objects: Graphics[] = [];
   world.tiles.forEach((kind, tile) => {
     const x = xOf(world, tile);
     const y = yOf(world, tile);
     let object: Graphics | null = null;
     if (kind === 'WALL') {
-      object = drawBlock(new Graphics(), tileBox(x, y, wallHeight(world, x, y)), WALL);
+      const height = isFrontWall(world, x, y) ? WALL_HEIGHT.front : WALL_HEIGHT.back;
+      object = drawBlock(new Graphics(), tileBox(x, y, height), WALL);
     }
     if (kind === 'COUNTER') object = drawBlock(new Graphics(), tileBox(x, y, 22, 0.04), COUNTER);
     if (!object) return;

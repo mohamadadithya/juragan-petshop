@@ -1,7 +1,7 @@
-import { Application, Container, Sprite, type FederatedPointerEvent } from 'pixi.js';
+import { Application, Container, Sprite, type FederatedPointerEvent, type Graphics } from 'pixi.js';
 import type { RenderAgent } from '../sim';
 import { decodeRenderFrame, type WorldView } from '../worker/protocol';
-import { depthOf, ISO_TILE, project, tileCentre } from './iso';
+import { clampAxis, depthOf, ISO_TILE, project, tileCentre } from './iso';
 import { createObjects, drawGround } from './scenery';
 import { createAgentTextures, type AgentTextures, type BodyView } from './textures';
 
@@ -12,6 +12,10 @@ import { createAgentTextures, type AgentTextures, type BodyView } from './textur
 const BACKGROUND = 0xeef3e6;
 const MAX_RESOLUTION = 2;
 const ZOOM_LIMITS = { min: 0.4, max: 3 };
+/** Pointer travel (px) before a press counts as dragging the camera rather than a click. */
+const DRAG_THRESHOLD = 4;
+/** Extra room around the map so tall back walls can always be panned into view. */
+const PAN_SLACK = ISO_TILE.height * 2;
 const HOVER_RADIUS = 16;
 /** Hover targets the body, which stands above the feet the sprite is anchored on. */
 const BODY_CENTRE_OFFSET = 20;
@@ -112,32 +116,45 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
   app.stage.eventMode = 'static';
   app.stage.hitArea = app.screen;
 
-  const textures: AgentTextures = createAgentTextures(app.renderer);
+  // Sharp up to the closest zoom on the densest screen we render for.
+  const textures: AgentTextures = createAgentTextures(
+    app.renderer,
+    MAX_RESOLUTION * ZOOM_LIMITS.max,
+  );
   // PLAN section 7: one sprite pair per agent in the shop; pairs of agents who left are
   // hidden and reused, so the scene never grows with the number of customers ever seen.
   const sprites = new Map<number, AgentSprite>();
   const freeSprites: AgentSprite[] = [];
-  let objects: Container[] = [];
+  let objects: Graphics[] = [];
   let world: WorldView | null = null;
   let previous: Frame | null = null;
   let latest: Frame | null = null;
   let hoverListener: HoverListener = () => {};
   let hoveredId: number | null = null;
-  let dragFrom: { x: number; y: number } | null = null;
+  let dragFrom: { x: number; y: number; pressX: number; pressY: number } | null = null;
   let insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
   /** Once the player pans or zooms, UI changes no longer move the camera. */
   let cameraMoved = false;
 
+  /** Keeps the map reachable inside the part of the screen the UI leaves free. */
   function clampCamera(): void {
     if (!world) return;
     const bounds = boundsOf(world, allTiles(world));
     const scale = camera.scale.x;
-    const minX = app.screen.width - (bounds.x + bounds.width) * scale;
-    const maxX = -bounds.x * scale;
-    const minY = app.screen.height - (bounds.y + bounds.height) * scale;
-    const maxY = -bounds.y * scale;
-    camera.x = minX > maxX ? (minX + maxX) / 2 : Math.min(maxX, Math.max(minX, camera.x));
-    camera.y = minY > maxY ? (minY + maxY) / 2 : Math.min(maxY, Math.max(minY, camera.y));
+    const visibleX = { start: insets.left, size: app.screen.width - insets.left - insets.right };
+    const visibleY = { start: insets.top, size: app.screen.height - insets.top - insets.bottom };
+    camera.x = clampAxis(
+      camera.x,
+      { start: bounds.x * scale, size: bounds.width * scale },
+      visibleX,
+      PAN_SLACK * scale,
+    );
+    camera.y = clampAxis(
+      camera.y,
+      { start: bounds.y * scale, size: bounds.height * scale },
+      visibleY,
+      PAN_SLACK * scale,
+    );
   }
 
   function fitCamera(): void {
@@ -154,6 +171,11 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
     camera.x = insets.left + (visibleWidth - bounds.width * scale) / 2 - bounds.x * scale;
     camera.y = insets.top + (visibleHeight - bounds.height * scale) / 2 - bounds.y * scale;
     clampCamera();
+  }
+
+  function refitOrClamp(): void {
+    if (cameraMoved) clampCamera();
+    else fitCamera();
   }
 
   function createSprite(): AgentSprite {
@@ -224,20 +246,29 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
     }
   }
 
+  /** Whether a wall, shelf or counter drawn in front of `depth` covers this point. */
+  function hiddenByObject(point: { x: number; y: number }, depth: number): boolean {
+    return objects.some(
+      (object) => object.zIndex > depth && object.containsPoint(object.toLocal(point, camera)),
+    );
+  }
+
+  /** The front-most person under the cursor who is not hidden behind furniture. */
   function agentAt(screenX: number, screenY: number): number | null {
     if (!latest) return null;
     const local = camera.toLocal({ x: screenX, y: screenY });
-    let closest: { id: number; distance: number } | null = null;
+    let front: { id: number; depth: number } | null = null;
     for (const [id, sprite] of sprites) {
       const distance = Math.hypot(
         sprite.body.x - local.x,
         sprite.body.y - BODY_CENTRE_OFFSET - local.y,
       );
-      if (distance <= HOVER_RADIUS && (!closest || distance < closest.distance)) {
-        closest = { id, distance };
-      }
+      const depth = sprite.body.zIndex;
+      if (distance > HOVER_RADIUS || (front && depth <= front.depth)) continue;
+      if (hiddenByObject(local, depth)) continue;
+      front = { id, depth };
     }
-    return closest?.id ?? null;
+    return front?.id ?? null;
   }
 
   const clearHover = () => {
@@ -247,12 +278,20 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
   };
 
   app.stage.on('pointerdown', (event: FederatedPointerEvent) => {
-    dragFrom = { x: event.global.x - camera.x, y: event.global.y - camera.y };
+    dragFrom = {
+      x: event.global.x - camera.x,
+      y: event.global.y - camera.y,
+      pressX: event.global.x,
+      pressY: event.global.y,
+    };
   });
   app.stage.on('pointerup', () => (dragFrom = null));
   app.stage.on('pointerupoutside', () => (dragFrom = null));
   app.stage.on('pointermove', (event: FederatedPointerEvent) => {
-    if (dragFrom) {
+    const travelled = dragFrom
+      ? Math.hypot(event.global.x - dragFrom.pressX, event.global.y - dragFrom.pressY)
+      : 0;
+    if (dragFrom && (cameraMoved || travelled > DRAG_THRESHOLD)) {
       camera.position.set(event.global.x - dragFrom.x, event.global.y - dragFrom.y);
       cameraMoved = true;
       clampCamera();
@@ -279,16 +318,16 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
   };
   app.canvas.addEventListener('wheel', onWheel, { passive: false });
   app.canvas.addEventListener('pointerleave', clearHover);
-  app.renderer.on('resize', clampCamera);
+  // The canvas resizes a frame after the window does: frame the shop again for the new size.
+  app.renderer.on('resize', refitOrClamp);
   app.ticker.add(draw);
 
   return {
     setWorld(next) {
       world = next;
-      groundLayer.cacheAsTexture(false);
+      // Not cached as a texture: as vector geometry the ground stays sharp at every zoom.
       for (const child of groundLayer.removeChildren()) child.destroy();
       groundLayer.addChild(drawGround(next));
-      groundLayer.cacheAsTexture(true);
       for (const object of objects) object.destroy();
       objects = createObjects(next);
       sortedLayer.addChild(...objects);
@@ -314,7 +353,6 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
     destroy() {
       app.canvas.removeEventListener('wheel', onWheel);
       app.canvas.removeEventListener('pointerleave', clearHover);
-      groundLayer.cacheAsTexture(false);
       app.destroy({ removeView: true }, { children: true, texture: true, textureSource: true });
     },
   };

@@ -71,9 +71,11 @@
       </aside>
     {/if}
 
-    <div class="today-layer">
-      <TodayCard {snapshot} />
-    </div>
+    {#if !(stockOpen && panelIsSheet)}
+      <div class="today-layer">
+        <TodayCard {snapshot} />
+      </div>
+    {/if}
 
     {#if game.report}
       <div class="report-layer">
@@ -166,7 +168,8 @@
     }
 
     .today-layer {
-      display: none;
+      right: var(--space-3);
+      width: auto;
     }
   }
 </style>
