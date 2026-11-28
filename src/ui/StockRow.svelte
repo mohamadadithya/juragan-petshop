@@ -17,6 +17,11 @@
   } = $props();
 
   const name = $derived(id.products[product.productId]);
+  // One string, so formatting the markup never splits "Rak 14/50" across lines.
+  const amounts = $derived(
+    `${id.stock.shelf} ${product.shelf}/${shelfCapacity} · ` +
+      `${id.stock.warehouse} ${product.warehouse}/${warehouseCapacity}`,
+  );
   // Each snapshot brings a new `product` object; deriving the number first means the draft
   // only resets when the price itself changes, not 4 times a second while the player types.
   const price = $derived(product.price);
@@ -36,23 +41,18 @@
 </script>
 
 <li class="row" data-testid={`stock-${product.productId}`}>
-  <div class="product">
+  <div class="head">
     <strong>{name}</strong>
-    <span class="muted">
-      {id.stock.shelf}
-      <span class="number">{product.shelf}/{shelfCapacity}</span>
-      · {id.stock.warehouse}
-      <span class="number">{product.warehouse}/{warehouseCapacity}</span>
-      {#if product.pending > 0}
-        · <span class="incoming">{id.stock.incoming(product.pending)}</span>
-      {/if}
-    </span>
-    <meter min="0" max={shelfCapacity} low={shelfCapacity * restockBelowShare} value={product.shelf}
-    ></meter>
+    <span class="muted number amounts">{amounts}</span>
   </div>
+  <meter min="0" max={shelfCapacity} low={shelfCapacity * restockBelowShare} value={product.shelf}
+  ></meter>
+  {#if product.pending > 0}
+    <span class="incoming">{id.stock.incoming(product.pending)}</span>
+  {/if}
 
-  <form class="price" onsubmit={submitPrice}>
-    <label>
+  <form class="line" onsubmit={submitPrice}>
+    <label class="field">
       <span class="muted">{id.stock.price}</span>
       <input
         type="number"
@@ -70,10 +70,11 @@
     </span>
   </form>
 
-  <div class="order">
-    <label>
+  <div class="line">
+    <label class="field">
       <span class="muted">{id.stock.packs} ({id.stock.packSize(product.packSize)})</span>
       <input
+        class="packs"
         type="number"
         min="1"
         max={Math.max(product.maxOrderPacks, 1)}
@@ -82,7 +83,7 @@
       />
     </label>
     <button
-      class="primary"
+      class="primary order"
       disabled={product.maxOrderPacks === 0}
       title={product.maxOrderPacks === 0 ? id.stock.cannotOrder : undefined}
       onclick={order}
@@ -95,22 +96,30 @@
 <style>
   .row {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: var(--space-3);
-    align-items: end;
-    padding: var(--space-3);
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
     border-radius: var(--radius-small);
     background: var(--color-surface-muted);
   }
 
-  .product {
-    grid-column: 1 / -1;
-    display: grid;
-    gap: var(--space-1);
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 var(--space-2);
+  }
+
+  .amounts,
+  .incoming,
+  .hint,
+  .field > span {
+    font-size: 0.8rem;
   }
 
   meter {
     width: 100%;
+    height: 8px;
   }
 
   .incoming {
@@ -118,36 +127,33 @@
     font-weight: 600;
   }
 
-  .price,
-  .order {
+  .line {
     display: flex;
     flex-wrap: wrap;
-    align-items: end;
+    align-items: center;
     gap: var(--space-2);
   }
 
-  label {
-    display: grid;
+  .field {
+    display: flex;
+    align-items: center;
     gap: var(--space-1);
-    font-size: 0.85rem;
   }
 
   input {
-    width: 110px;
+    width: 96px;
+    padding: var(--space-1) var(--space-2);
   }
 
-  .order input {
-    width: 70px;
+  input.packs {
+    width: 56px;
   }
 
-  .hint {
-    flex-basis: 100%;
-    font-size: 0.8rem;
+  button {
+    padding: var(--space-1) var(--space-3);
   }
 
-  @media (max-width: 700px) {
-    .row {
-      grid-template-columns: 1fr;
-    }
+  .order {
+    margin-left: auto;
   }
 </style>

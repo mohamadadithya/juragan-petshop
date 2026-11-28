@@ -99,6 +99,7 @@ export function judgeItem(
 
 export function checkout(
   state: GameState,
+  customerId: number,
   basket: readonly number[],
   satisfaction: number,
   events: SimEvent[],
@@ -116,7 +117,7 @@ export function checkout(
   state.today.costOfGoodsSold += costOfGoods;
   state.today.customersBought += 1;
   addSatisfaction(state, satisfaction);
-  events.push({ type: 'SALE', amount: revenue });
+  events.push({ type: 'SALE', amount: revenue, customerId });
   // Only after checkout: an angry customer puts items back, so the shelf may not stay empty.
   for (const index of basket) {
     if (itemAt(state.inventory, index).shelf === 0) markStockOut(state, index, events);
@@ -188,7 +189,7 @@ export function settleInstantly(state: GameState, visit: InstantVisit, events: S
   // Agents take one step up to the counter between customers; the cashier waits meanwhile.
   const stepUpMinutes = 1 / config.customers.walkTilesPerTick;
   state.checkoutFreeAtTick[register] = serviceStart + visit.serviceMinutes + stepUpMinutes;
-  checkout(state, basket, satisfaction, events);
+  checkout(state, visit.customerId, basket, satisfaction, events);
 }
 
 /** Customers arriving this tick (Poisson), as agents or resolved instantly per customer mode. */

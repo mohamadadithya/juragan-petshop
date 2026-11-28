@@ -1,10 +1,13 @@
 <script lang="ts">
   import { game } from '../bridge/game.svelte';
   import { id } from '../i18n/id';
-  import type { Candidate } from '../sim';
+  import type { CandidateSnapshot } from '../sim';
   import { formatRupiah } from './format';
 
-  let { candidate, full }: { candidate: Candidate; full: boolean } = $props();
+  let { candidate }: { candidate: CandidateSnapshot } = $props();
+
+  // The sim tells why a hire would be rejected, so the button follows the same rule.
+  const blocked = $derived(candidate.hireRejection ? id.rejections[candidate.hireRejection] : null);
 </script>
 
 <li class="row" data-testid={`candidate-${candidate.id}`}>
@@ -17,8 +20,8 @@
   </div>
   <button
     class="primary"
-    disabled={full}
-    title={full ? id.staff.full : undefined}
+    disabled={blocked !== null}
+    title={blocked ?? undefined}
     onclick={() => game.sendCommand({ type: 'HIRE_STAFF', candidateId: candidate.id })}
   >
     {id.staff.hire}

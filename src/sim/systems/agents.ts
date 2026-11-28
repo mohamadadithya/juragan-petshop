@@ -219,7 +219,7 @@ export function updateCustomers(state: GameState, events: SimEvent[]): void {
       case 'PAYING':
         customer.timer -= 1;
         if (customer.timer > 0) break;
-        checkout(state, customer.basket, customer.score / customer.wishCount, events);
+        checkout(state, customer.id, customer.basket, customer.score / customer.wishCount, events);
         showEmote(state, customer, 'happy');
         leave(state, customer, 'LEAVING');
         break;
@@ -245,7 +245,7 @@ export function closeShop(state: GameState, events: SimEvent[]): void {
     if (LEAVING_STATES.has(customer.state)) continue;
     const visited = customer.wishCount - customer.wishlist.length;
     if (customer.basket.length > 0) {
-      checkout(state, customer.basket, customer.score / visited, events);
+      checkout(state, customer.id, customer.basket, customer.score / visited, events);
     } else if (visited > 0) {
       addSatisfaction(state, customer.score / visited);
     }
@@ -262,7 +262,7 @@ export function settleAllAgents(state: GameState, events: SimEvent[]): void {
     if (LEAVING_STATES.has(customer.state)) continue;
     // Payment already counted from the cashier's point of view: serve it now.
     if (customer.state === 'PAYING') {
-      checkout(state, customer.basket, customer.score / customer.wishCount, events);
+      checkout(state, customer.id, customer.basket, customer.score / customer.wishCount, events);
       continue;
     }
     settleInstantly(state, { ...customer, customerId: customer.id }, events);

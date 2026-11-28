@@ -3,9 +3,9 @@ import {
   createGame,
   createUiSnapshot,
   customerName,
-  drawCandidates,
   drawProfile,
   employeesOf,
+  hireableCandidateForTools,
   renderAgents,
   spawnCustomer,
   step,
@@ -175,15 +175,14 @@ export function createSimLoop({ post, now, wallClock, devTools }: SimLoopOptions
     start(loaded);
   }
 
-  /** Hires through the normal command, drawing extra hiring lists when one runs out. */
+  /** Hires through the normal command until `count` staff work here or nobody can be hired. */
   function hireStaffForDev(game: GameState, count: number): void {
     while (game.status === 'running' && employeesOf(game).length < count) {
-      if (game.candidates.length === 0) drawCandidates(game);
-      const [candidate] = game.candidates;
+      const candidate = hireableCandidateForTools(game);
       if (!candidate) return;
       apply(game, { type: 'HIRE_STAFF', candidateId: candidate.id });
-      // A rejected hire (e.g. the staff limit) leaves the candidate first in line: stop there.
-      if (game.candidates[0] === candidate) return;
+      // A hire the sim still rejected leaves the candidate on the list: stop instead of looping.
+      if (game.candidates.includes(candidate)) return;
     }
   }
 

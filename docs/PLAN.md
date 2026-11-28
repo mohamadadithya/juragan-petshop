@@ -355,7 +355,7 @@ Dua jalur keluar tanpa transaksi (pergi tanpa beli dan pergi kesal) adalah sinya
 - Peran: kasir, stocker, groomer, perawat. Atribut: nama (aturan di bagian 6), kecepatan jalan, gaji harian, energi 0–100.
 - Kandidat (Fase 4): 3 per peran, diganti setiap malam. Kecepatan jalan 1,0–1,5 tile per menit; gaji dasar kasir Rp 80.000 dan stocker Rp 70.000 per hari, naik sampai 30% untuk yang tercepat. Maksimal 10 karyawan.
 - Gaji dipotong lewat ledger setiap akhir hari, dengan nama karyawan di entri. Karyawan yang dipecat saat toko buka tetap dibayar untuk hari itu; dipecat malam hari tidak dibayar lagi.
-- Pemilik selalu melayani di kasir 1 dan tidak punya energi. Kasir yang direkrut menjaga kasir 2; petugas stok menunggu di gudang. Karyawan `IDLE` kembali ke posnya.
+- Pemilik selalu melayani di kasir 1 dan tidak punya energi. Satu meja kasir untuk satu kasir: pemain hanya bisa merekrut kasir sebanyak meja kasir selain meja pemilik (penolakan `NO_FREE_REGISTER`); petugas stok menunggu di gudang. Karyawan `IDLE` kembali ke posnya.
 - Peta Fase 4: kasir kedua di sebelah kasir pertama, dan ruang belakang berisi gudang dan tempat istirahat. Sejak Fase 5 lantai ruang belakang adalah "lantai staf": bisa dilalui, tetapi rak tidak boleh ditaruh di sana.
 - State: `IDLE → MOVING → WORKING → IDLE`. Energi turun 0,2 per menit selama memegang job; di bawah 20 karyawan masuk `BREAK` di tempat istirahat (naik 1 per menit) sampai energi 80. Kasir hanya meninggalkan kasir saat tidak ada pembeli yang sedang membayar. Energi penuh lagi setiap pagi.
 - Job dibuat oleh sistem: `RESTOCK(shelf)` saat stok rak < 30% kapasitas dan gudang punya stok; `SERVE_CHECKOUT` saat ada antrean; `GROOM(pet)`; `CARE(pet)`.

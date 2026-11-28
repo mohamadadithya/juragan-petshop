@@ -39,6 +39,7 @@ export type RejectionReason =
   | 'CANNOT_FIRE_OWNER'
   | 'INVALID_NAME'
   | 'NAME_TAKEN'
+  | 'NO_FREE_REGISTER'
   | 'PRODUCT_LOCKED'
   | 'MAX_STAGE'
   | 'REQUIREMENTS_NOT_MET'

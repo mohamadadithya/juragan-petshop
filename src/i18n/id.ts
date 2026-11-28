@@ -164,7 +164,6 @@ export const id = {
     candidatesHint: 'Daftar pelamar diganti setiap malam. Gaji dipotong setiap akhir hari.',
     noCandidates: 'Tidak ada pelamar lagi hari ini.',
     hire: 'Rekrut',
-    full: 'Karyawan sudah penuh',
   },
 
   today: {
@@ -233,6 +232,7 @@ export const id = {
     CANNOT_FIRE_OWNER: 'Pemilik tidak bisa dipecat',
     INVALID_NAME: 'Nama harus 2–24 karakter',
     NAME_TAKEN: 'Nama itu sudah dipakai',
+    NO_FREE_REGISTER: 'Semua meja kasir sudah ada kasirnya',
     PRODUCT_LOCKED: 'Produk ini terbuka di tahap berikutnya',
     MAX_STAGE: 'Semua tahap sudah terbuka',
     REQUIREMENTS_NOT_MET: 'Syarat renovasi belum terpenuhi',
@@ -259,6 +259,8 @@ export const id = {
     } satisfies Record<ProductId, string>,
     shelfStock: (units: number, capacity: number) => `${units}/${capacity}`,
     items: (count: number) => `${count} barang di keranjang`,
+    /** Rises above a customer's head when they pay. */
+    income: (amount: string) => `+${amount}`,
     states: {
       IDLE: 'Menunggu pembeli',
       WORKING: 'Melayani pembeli',

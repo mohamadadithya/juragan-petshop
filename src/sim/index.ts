@@ -17,6 +17,7 @@ export { tileKinds, type TileKind } from './world/layout';
 export { hashState } from './core/hash';
 export {
   createUiSnapshot,
+  type CandidateSnapshot,
   type NextStageSnapshot,
   type ProductSnapshot,
   type ShopPhase,
@@ -42,6 +43,7 @@ export { customerName } from './content/names';
 export { renderAgents, spawnCustomer, type RenderAgent } from './systems/agents';
 export { drawProfile } from './systems/customers';
 export { drawCandidates, employeesOf } from './systems/people';
+export { hireableCandidateForTools } from './systems/staff';
 
 export interface NewGameOptions {
   seed: number;

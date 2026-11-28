@@ -2,10 +2,10 @@ import type { RejectionReason } from '../commands';
 import { config } from '../config';
 import { itemAt } from '../core/array';
 import { dayOf, isClosed } from '../core/time';
-import type { Employee, GameState, Job, JobKind, StaffRole } from '../core/types';
+import type { Candidate, Employee, GameState, Job, JobKind, StaffRole } from '../core/types';
 import { shelfAccess } from '../world/layout';
 import { findPath } from '../world/pathfinding';
-import { employeesOf, isEmployee, payWage } from './people';
+import { drawCandidates, employeesOf, isEmployee, payWage } from './people';
 import { currentTile, standingAt, walk, walkTo } from './walking';
 
 // Staff and the job system (PLAN section 7): the sim creates jobs, gives each to the nearest
@@ -213,10 +213,14 @@ function work(state: GameState, employee: Employee): void {
   else restock(state, employee, job.target);
 }
 
-/** Where an idle employee waits: stockers in the warehouse, cashiers at the second register. */
+/** Where an idle employee waits: stockers in the warehouse, each cashier at a desk of their own
+ *  (the desks after the owner's, in hiring order). */
 function postOf(state: GameState, employee: Employee): number {
   if (employee.role === 'stocker') return state.layout.warehouse;
-  return state.layout.registers[OWNER_REGISTER + 1]?.cashier ?? currentTile(employee);
+  const desks = state.layout.registers.slice(OWNER_REGISTER + 1);
+  const cashiers = employeesOf(state).filter((item) => item.role === 'cashier');
+  const desk = desks[cashiers.indexOf(employee) % Math.max(1, desks.length)];
+  return desk?.cashier ?? currentTile(employee);
 }
 
 function returnToPost(state: GameState, employee: Employee): void {
@@ -271,10 +275,36 @@ export function resetStaffForNight(state: GameState): void {
   state.jobs = [];
 }
 
+/** Register desks a hired cashier can take: one per register, minus the owner's. */
+export function freeCashierDesks(state: GameState): number {
+  const cashiers = employeesOf(state).filter((employee) => employee.role === 'cashier').length;
+  return Math.max(0, state.layout.registers.length - 1 - cashiers);
+}
+
+/** Why this candidate cannot be hired now, or null when they can. */
+export function hireRejection(state: GameState, candidate: Candidate): RejectionReason | null {
+  if (employeesOf(state).length >= config.staff.maxStaff) return 'STAFF_FULL';
+  if (candidate.role === 'cashier' && freeCashierDesks(state) === 0) return 'NO_FREE_REGISTER';
+  return null;
+}
+
+/**
+ * For dev measurements and the bench only: a candidate that can be hired now, drawing a fresh
+ * hiring list when none on the current one can be. Not a command, so never used in play.
+ */
+export function hireableCandidateForTools(state: GameState): Candidate | null {
+  const hireable = () => state.candidates.find((item) => hireRejection(state, item) === null);
+  const found = hireable();
+  if (found) return found;
+  drawCandidates(state);
+  return hireable() ?? null;
+}
+
 export function hireStaff(state: GameState, candidateId: string): RejectionReason | null {
   const candidate = state.candidates.find((item) => item.id === candidateId);
   if (!candidate) return 'UNKNOWN_CANDIDATE';
-  if (employeesOf(state).length >= config.staff.maxStaff) return 'STAFF_FULL';
+  const rejection = hireRejection(state, candidate);
+  if (rejection) return rejection;
   state.candidates = state.candidates.filter((item) => item !== candidate);
   state.people.push({
     ...candidate,

@@ -23,6 +23,8 @@ import {
   type WorkerToMainMessage,
   type WorldView,
 } from '../worker/protocol';
+import { id } from '../i18n/id';
+import { formatRupiah } from '../ui/format';
 import { createSimWorker, type SimWorker } from './worker';
 
 export type PlaySpeed = Exclude<Speed, 0>;
@@ -158,6 +160,11 @@ class GameStore {
         for (const notice of noticesFrom(message.events)) this.#notify(notice);
         for (const event of message.events) {
           if (event.type === 'STAGE_UNLOCKED') this.milestone = event.stage;
+          if (event.type !== 'SALE') continue;
+          this.#renderer?.showFloatingText(
+            event.customerId,
+            id.world.income(formatRupiah(event.amount)),
+          );
         }
         return;
       case 'DAY_REPORT':

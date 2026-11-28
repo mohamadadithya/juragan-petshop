@@ -1,4 +1,4 @@
-import { maxPriceOf } from './commands';
+import { maxPriceOf, type RejectionReason } from './commands';
 import { config } from './config';
 import { products, type ProductId } from './content/products';
 import { itemAt } from './core/array';
@@ -7,6 +7,7 @@ import type { Candidate, Employee, GameState, StaffRole, StaffState } from './co
 import { maxOrderPacks, packCost, pendingQuantity } from './systems/inventory';
 import { stages, type StageDefinition, type StageId } from './content/stages';
 import { employeesOf, PERSON_NAME_LENGTH } from './systems/people';
+import { hireRejection } from './systems/staff';
 import {
   canEditLayout,
   isProductUnlocked,
@@ -32,6 +33,11 @@ export interface ProductSnapshot {
 
 export type StaffTask =
   { kind: 'RESTOCK'; productId: ProductId } | { kind: 'SERVE_CHECKOUT'; register: number };
+
+export interface CandidateSnapshot extends Candidate {
+  /** Why hiring this candidate would be rejected now, or null when it would not. */
+  hireRejection: RejectionReason | null;
+}
 
 export interface StaffSnapshot {
   id: string;
@@ -85,7 +91,7 @@ export interface UiSnapshot {
   restockBelowShare: number;
   products: ProductSnapshot[];
   staff: StaffSnapshot[];
-  candidates: Candidate[];
+  candidates: CandidateSnapshot[];
   maxStaff: number;
   staffEnergy: { full: number; breakBelow: number; backAt: number };
   personNameLength: { min: number; max: number };
@@ -176,7 +182,10 @@ export function createUiSnapshot(state: GameState): UiSnapshot {
       isProductUnlocked(state, index) ? [productSnapshot(state, product, index)] : [],
     ),
     staff: employeesOf(state).map((employee) => staffSnapshot(state, employee)),
-    candidates: state.candidates.map((candidate) => ({ ...candidate })),
+    candidates: state.candidates.map((candidate) => ({
+      ...candidate,
+      hireRejection: hireRejection(state, candidate),
+    })),
     maxStaff: config.staff.maxStaff,
     staffEnergy: {
       full: config.staff.energy.full,

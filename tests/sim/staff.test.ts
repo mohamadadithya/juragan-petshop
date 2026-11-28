@@ -89,15 +89,36 @@ describe('HIRE_STAFF and FIRE_STAFF', () => {
       reason: 'UNKNOWN_CANDIDATE',
     });
     for (let day = 0; employeesOf(state).length < config.staff.maxStaff; day++) {
-      while (state.candidates.length > 0 && employeesOf(state).length < config.staff.maxStaff) {
-        hire(state, state.candidates[0]?.role ?? 'cashier');
+      const stockers = () => state.candidates.filter((candidate) => candidate.role === 'stocker');
+      while (stockers().length > 0 && employeesOf(state).length < config.staff.maxStaff) {
+        hire(state, 'stocker');
       }
       runUntil(state, (day + 1) * TICKS_PER_DAY);
     }
-    const next = state.candidates[0];
+    const next = state.candidates.find((candidate) => candidate.role === 'stocker');
     expect(rejectionOf(state, { type: 'HIRE_STAFF', candidateId: next?.id ?? '' })).toMatchObject({
       reason: 'STAFF_FULL',
     });
+  });
+
+  it('hires one cashier per register desk; the owner has the first one', () => {
+    const state = newGame();
+    const desks = state.layout.registers.length - 1;
+    for (let i = 0; i < desks; i++) hire(state, 'cashier');
+    const cashier = state.candidates.find((candidate) => candidate.role === 'cashier');
+    expect(
+      rejectionOf(state, { type: 'HIRE_STAFF', candidateId: cashier?.id ?? '' }),
+    ).toMatchObject({ reason: 'NO_FREE_REGISTER' });
+    const cashierRejection = () =>
+      createUiSnapshot(state).candidates.find((candidate) => candidate.role === 'cashier')
+        ?.hireRejection;
+    expect(cashierRejection()).toBe('NO_FREE_REGISTER');
+    // A stocker can still be hired, and firing a cashier frees the desk again.
+    hire(state, 'stocker');
+    const [employed] = employeesOf(state).filter((employee) => employee.role === 'cashier');
+    applyCommands(state, [{ type: 'FIRE_STAFF', personId: employed?.id ?? '' }]);
+    expect(cashierRejection()).toBeNull();
+    hire(state, 'cashier');
   });
 
   it('cannot fire the owner or someone unknown', () => {
