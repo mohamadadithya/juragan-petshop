@@ -1,4 +1,5 @@
 import { config } from '../config';
+import { customerIdentity } from '../content/names';
 import { products } from '../content/products';
 import { itemAt } from '../core/array';
 import { intInRange } from '../core/rng';
@@ -9,6 +10,7 @@ import type {
   Emote,
   Facing,
   GameState,
+  Gender,
   SimEvent,
   StaffRole,
   StaffState,
@@ -273,6 +275,7 @@ export function settleAllAgents(state: GameState, events: SimEvent[]): void {
 export interface RenderAgent {
   id: number;
   kind: 'customer' | 'owner' | StaffRole;
+  gender: Gender;
   /** Position in tiles; fractional while walking between two tiles. */
   x: number;
   y: number;
@@ -296,6 +299,7 @@ export function renderAgents(state: GameState): RenderAgent[] {
   const owner: RenderAgent = {
     id: OWNER_AGENT_ID,
     kind: 'owner',
+    gender: state.people.find((person) => person.role === 'owner')?.gender ?? 'male',
     x: tileX(layout, ownerSpot),
     y: tileY(layout, ownerSpot),
     state: serving ? 'WORKING' : 'IDLE',
@@ -306,6 +310,7 @@ export function renderAgents(state: GameState): RenderAgent[] {
   const staff = employeesOf(state).map((employee): RenderAgent => ({
     id: employee.agentId,
     kind: employee.role,
+    gender: employee.gender,
     ...positionOf(layout, employee),
     state: employee.state,
     facing: employee.facing,
@@ -314,6 +319,7 @@ export function renderAgents(state: GameState): RenderAgent[] {
   const customers = state.customers.map((customer): RenderAgent => ({
     id: customer.id,
     kind: 'customer',
+    gender: customerIdentity(state.seed, customer.id).gender,
     ...positionOf(layout, customer),
     state: customer.state,
     facing: customer.facing,

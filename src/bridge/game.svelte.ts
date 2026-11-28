@@ -1,6 +1,7 @@
 import type {
   Command,
   DayReport,
+  Gender,
   NameRuleViolation,
   ProductId,
   SimEvent,
@@ -336,11 +337,11 @@ class GameStore {
     }
   };
 
-  startNewGame = (ownerName: string, shopName: string) => {
+  startNewGame = (ownerName: string, shopName: string, ownerGender: Gender) => {
     const [seed = 0] = crypto.getRandomValues(new Uint32Array(1));
     this.report = null;
     this.#starting = true;
-    this.#send({ type: 'INIT', game: { kind: 'new', seed, ownerName, shopName } });
+    this.#send({ type: 'INIT', game: { kind: 'new', seed, ownerName, shopName, ownerGender } });
   };
 
   loadGame = async (slot: SaveSlot) => {

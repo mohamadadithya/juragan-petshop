@@ -324,3 +324,25 @@ Fase 5 dikirim dalam 7 PR berurutan (disetujui). Ini PR pertama.
   - **Aturan rekrut tidak lagi disalin di UI.** Snapshot membawa alasan penolakan per pelamar, dan tombol memakai teks penolakan yang sama.
   - **Loop rekrut di alat dev dan bench** berhenti bila sim tetap menolak, tidak lagi berputar tanpa henti.
   - Catatan: save lama yang sudah punya lebih dari satu kasir tetap menyimpannya sampai pemain memecat salah satunya. Kasir ekstra itu berbagi meja.
+
+## Nama dan sprite per gender (2026-11-28)
+
+- **Masalah dari playtest:**
+  - Nama karyawan bisa tidak natural, misalnya "Wahyu Rahayu": nama depan pria dengan nama belakang wanita.
+  - Sprite yang tampak pria bisa dipanggil "Bu". Sapaan diambil dari hash, sedangkan sprite tidak punya gender.
+- **Data nama baru:** diambil dari locale id_ID Faker, dipisah per gender (259 nama depan wanita, 486 pria; 107 dan 144 nama belakang).
+  - Datanya disalin sekali ke `content/names.ts` beserta lisensi MIT-nya, sehingga sim tetap tanpa package dan deterministik.
+  - Nama di atas 10 huruf dibuang, supaya nama lengkap dengan inisial pembeda tetap ≤ 24 karakter.
+- **Nama lengkap karyawan** kini selalu dari gender yang sama, dan gendernya disimpan bersama kandidat/karyawan.
+- **Pembeli:** nama, sapaan, dan gender dihitung dari satu hash. Pak hanya untuk pria, Bu hanya untuk wanita, Kak untuk keduanya.
+- **Sprite:** wanita berambut panjang (jatuh di belakang bahu, dengan helai di sisi wajah); pria berambut pendek. Gender dikirim di `RENDER_FRAME` (dikemas di slot jenis agen).
+- **Pemilik:** dipilih di layar game baru ("Pemilik: Bapak / Ibu").
+- **Save versi 6:**
+  - Pemilik dari save lama menjadi Bapak.
+  - Kandidat dan karyawan dari save lama diberi gender menurut nama depannya, termasuk daftar nama wanita lama.
+- Code review PR #12 (`/code-review high`) menemukan 5 masalah. Semuanya valid dan sudah diperbaiki:
+  - **Dari belakang, wanita tampak seperti pria**, karena rambut panjang tertutup baju dan kepala. Kini rambut jatuh di atas bahu pada tampilan belakang.
+  - **Nama depan dan belakang bisa sama** ("Lestari Lestari"), karena 13 nama wanita dan 13 nama pria ada di kedua daftar. Kini nama belakang diambil ulang bila sama dengan nama depan.
+  - **Lima nama bernuansa wanita di daftar pria Faker** (Olga, Dariati, Darsirah, Daryani, Martani) dibuang.
+  - **Migrasi v5 → v6 kini hanya memakai daftar nama wanita lama yang dibekukan**, sehingga hasilnya tidak berubah bila `names.ts` diedit nanti. Gender yang sudah ada di save dipertahankan.
+  - **`GENDERS` dan `Gender` kini satu sumber** di `content/names.ts`. Kode biner di protokol tetap ditulis tersendiri (diperiksa dengan `satisfies`), seperti daftar kode lain di sana, supaya main thread tidak ikut memuat data nama.

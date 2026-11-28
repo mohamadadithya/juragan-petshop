@@ -12,6 +12,26 @@ type VersionedSave = { schemaVersion: number; state: Record<string, unknown> } &
   unknown
 >;
 
+/** Female first names used before schema version 6, to tell the gender of old staff. */
+const LEGACY_FEMALE_FIRST_NAMES = [
+  'Sari',
+  'Dewi',
+  'Rina',
+  'Ayu',
+  'Putri',
+  'Wulan',
+  'Indah',
+  'Lestari',
+  'Maya',
+  'Nur',
+  'Fitri',
+  'Ratna',
+  'Siti',
+  'Tika',
+  'Yuni',
+  'Dian',
+];
+
 /** migrate_vN_to_vN1 functions, keyed by the version they upgrade from. */
 const MIGRATIONS: Record<number, (save: VersionedSave) => VersionedSave> = {
   // Phase 3 added the tile map and customer agents.
@@ -107,6 +127,31 @@ const MIGRATIONS: Record<number, (save: VersionedSave) => VersionedSave> = {
         inventory: [...inventory, ...added],
         // Same tiles, but the back room became staff floor where no shelf may go.
         layout: parseLayout(STARTING_MAP),
+      },
+    };
+  },
+  // Names and sprites by gender: the owner was not asked before (male), staff and candidates get
+  // the gender of their first name. Saves before this version only hold names from the old
+  // lists, so the old female first names (frozen above) decide it.
+  5: (save) => {
+    const legacyFemale = new Set(LEGACY_FEMALE_FIRST_NAMES);
+    const genderOf = (name: unknown) => {
+      const first = typeof name === 'string' ? (name.split(' ')[0] ?? '') : '';
+      return legacyFemale.has(first) ? 'female' : 'male';
+    };
+    const withGender = (person: Record<string, unknown>) => ({
+      ...person,
+      // A save that already knows the gender keeps it.
+      gender: person.gender ?? (person.role === 'owner' ? 'male' : genderOf(person.name)),
+    });
+    const list = (value: unknown): Record<string, unknown>[] => (Array.isArray(value) ? value : []);
+    return {
+      ...save,
+      schemaVersion: 6,
+      state: {
+        ...save.state,
+        people: list(save.state.people).map(withGender),
+        candidates: list(save.state.candidates).map(withGender),
       },
     };
   },

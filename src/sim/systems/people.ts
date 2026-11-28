@@ -38,10 +38,10 @@ function wageFor(role: StaffRole, walkTilesPerTick: number): number {
 function drawCandidate(state: GameState, role: StaffRole): Candidate {
   const rng = state.rng.people;
   const id = `person-${state.nextPersonNumber++}`;
-  const name = staffName(rng, (drawn) => isNameTaken(state, drawn));
+  const { name, gender } = staffName(rng, (drawn) => isNameTaken(state, drawn));
   const speed = floatInRange(rng, config.staff.walkTilesPerTick);
   const walkTilesPerTick = Math.round(speed / SPEED_STEP) * SPEED_STEP;
-  return { id, name, role, dailyWage: wageFor(role, walkTilesPerTick), walkTilesPerTick };
+  return { id, name, gender, role, dailyWage: wageFor(role, walkTilesPerTick), walkTilesPerTick };
 }
 
 /** PLAN section 6: a fresh hiring list every night, named from the `people` stream. */
