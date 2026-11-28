@@ -15,7 +15,7 @@ export { hashState } from './core/hash';
 export { createUiSnapshot, type ProductSnapshot, type UiSnapshot } from './snapshot';
 export type { Command, RejectionReason } from './commands';
 export type { ProductId } from './content/products';
-export type { CustomerMode, DayReport, GameState, SimEvent } from './core/types';
+export type { CustomerMode, DayReport, GameState, Layout, SimEvent } from './core/types';
 export { customerName } from './content/names';
 export { renderAgents, spawnCustomer, type RenderAgent } from './systems/agents';
 export { drawProfile } from './systems/customers';

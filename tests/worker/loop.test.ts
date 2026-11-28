@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { createGame, hashState } from '@/sim';
 import { createSimLoop } from '@/worker/loop';
-import type { MainToWorkerMessage, WorkerToMainMessage } from '@/worker/protocol';
 import { decodeSave, encodeSave } from '@/worker/saveFile';
+import {
+  decodeRenderFrame,
+  type MainToWorkerMessage,
+  type WorkerToMainMessage,
+} from '@/worker/protocol';
 
 const FRAME_MS = 16;
 const NEW_GAME: MainToWorkerMessage = {
@@ -10,24 +14,27 @@ const NEW_GAME: MainToWorkerMessage = {
   game: { kind: 'new', seed: 1, ownerName: 'Budi', shopName: 'Toko Budi' },
 };
 
-function setup({ measurePerf = false } = {}) {
+function setup({ devTools = false } = {}) {
   let time = 0;
   let frame = 0;
   const sent: WorkerToMainMessage[] = [];
+  const transferred: Transferable[] = [];
   /** Frame number in which each message of `sent` was posted. */
   const sentInFrame: number[] = [];
   const loop = createSimLoop({
-    post: (message) => {
+    post: (message, transfer = []) => {
       sent.push(message);
       sentInFrame.push(frame);
+      transferred.push(...transfer);
     },
     now: () => time,
     wallClock: () => 1_700_000_000_000,
-    measurePerf,
+    devTools,
   });
   return {
     sent,
     sentInFrame,
+    transferred,
     send: (message: MainToWorkerMessage) => loop.handle(message),
     advance(ms: number) {
       for (let elapsed = 0; elapsed < ms; elapsed += FRAME_MS) {
@@ -170,6 +177,79 @@ describe('sim loop', () => {
     expect(hashState(state)).toBe(hash);
   });
 
+  it('sends the world layout when a game starts', () => {
+    const world = setup();
+    world.send(NEW_GAME);
+    const [layout] = world.ofType('WORLD_LAYOUT');
+    expect(layout?.layout).toMatchObject({ width: 24, height: 16, version: 1 });
+  });
+
+  it('sends render frames at most 20 times per second, as transferable buffers', () => {
+    const world = setup();
+    world.send(NEW_GAME);
+    world.send({ type: 'SET_SPEED', speed: 4 });
+    world.advance(10_000);
+    const frames = world.ofType('RENDER_FRAME');
+    expect(frames.length).toBeGreaterThan(150);
+    expect(frames.length).toBeLessThanOrEqual(201);
+    const last = decodeRenderFrame(frames.at(-1)?.buffer ?? new ArrayBuffer(0));
+    expect(last.agents[0]).toMatchObject({ id: 0, kind: 'owner' });
+    expect(world.transferred).toContain(frames.at(-1)?.buffer);
+  });
+
+  it('switches to the aggregate model and stops frames while the tab is hidden', () => {
+    const world = setup();
+    world.send(NEW_GAME);
+    world.send({ type: 'SET_SPEED', speed: 4 });
+    world.send({ type: 'VISIBILITY', visible: false });
+    world.advance(1_000);
+    const framesWhileHidden = world.ofType('RENDER_FRAME').length;
+    world.advance(3_000);
+    expect(world.ofType('RENDER_FRAME')).toHaveLength(framesWhileHidden);
+    world.send({ type: 'REQUEST_SAVE', slot: 'slot-1' });
+    expect(decodeSave(world.ofType('SAVE_DATA')[0]?.file ?? '').state.customerMode).toBe(
+      'aggregate',
+    );
+
+    world.send({ type: 'VISIBILITY', visible: true });
+    world.advance(500);
+    expect(world.ofType('RENDER_FRAME').length).toBeGreaterThan(framesWhileHidden);
+  });
+
+  it('answers AGENT_INFO with the name of the agent under the cursor', () => {
+    const world = setup();
+    world.send(NEW_GAME);
+    world.send({ type: 'REQUEST_AGENT_INFO', agentId: 0 });
+    world.send({ type: 'REQUEST_AGENT_INFO', agentId: 999 });
+    expect(world.ofType('AGENT_INFO')).toEqual([
+      {
+        type: 'AGENT_INFO',
+        agentId: 0,
+        info: { name: 'Budi', kind: 'owner', state: 'IDLE', items: 0 },
+      },
+      { type: 'AGENT_INFO', agentId: 999, info: null },
+    ]);
+  });
+
+  it('keeps a fixed number of customers in dev builds only', () => {
+    const countAgents = (world: ReturnType<typeof setup>) =>
+      decodeRenderFrame(world.ofType('RENDER_FRAME').at(-1)?.buffer ?? new ArrayBuffer(4)).agents
+        .length - 1;
+    const dev = setup({ devTools: true });
+    dev.send(NEW_GAME);
+    dev.send({ type: 'DEV_KEEP_AGENTS', count: 50 });
+    dev.send({ type: 'SET_SPEED', speed: 1 });
+    dev.advance(2_000);
+    expect(countAgents(dev)).toBeGreaterThanOrEqual(50);
+
+    const release = setup();
+    release.send(NEW_GAME);
+    release.send({ type: 'DEV_KEEP_AGENTS', count: 50 });
+    release.send({ type: 'SET_SPEED', speed: 1 });
+    release.advance(2_000);
+    expect(countAgents(release)).toBeLessThan(50);
+  });
+
   it('rejects a save it cannot decode without starting a game', () => {
     const world = setup();
     world.send({ type: 'INIT', game: { kind: 'load', file: '{"broken":true}' } });
@@ -177,7 +257,7 @@ describe('sim loop', () => {
   });
 
   it('reports tick timings once per second only when measuring', () => {
-    const measured = setup({ measurePerf: true });
+    const measured = setup({ devTools: true });
     measured.send(NEW_GAME);
     measured.send({ type: 'SET_SPEED', speed: 1 });
     measured.advance(3_000);
