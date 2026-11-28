@@ -5,6 +5,7 @@ import { createRng, RNG_STREAMS, type RngState, type RngStream } from './core/rn
 import { TICKS_PER_DAY } from './core/time';
 import type { GameState, Gender, SimEvent } from './core/types';
 import { STARTING_MAP } from './content/maps';
+import { GENDERS } from './content/names';
 import { closeShop, updateCustomers } from './systems/agents';
 import { simulateArrivals } from './systems/customers';
 import { createDailyStats, endDay } from './systems/economy';
@@ -53,8 +54,6 @@ export interface NewGameOptions {
   /** Male unless chosen; tests and tools rarely care. */
   ownerGender?: Gender;
 }
-
-const GENDERS: readonly Gender[] = ['female', 'male'];
 
 export type NameField = 'ownerName' | 'shopName';
 

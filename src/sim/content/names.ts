@@ -1,10 +1,14 @@
 import { hash32, intInRange, nextFloat, type RngState } from '../core/rng';
-import type { Gender } from '../core/types';
+
+/** Picks the salutation (Pak or Bu) and the sprite. */
+export const GENDERS = ['female', 'male'] as const;
+export type Gender = (typeof GENDERS)[number];
 
 // Indonesian names (PLAN section 6), per gender, from the id_ID locale of Faker
 // (https://github.com/faker-js/faker, MIT license, see names.LICENSE.txt). Copied in as data, so
 // the sim imports no package; names over 10 letters are left out so a full name with an
-// initial stays within the 24-character name rule.
+// initial stays within the 24-character name rule. A few clearly female names in Faker's male
+// list (Olga, Dariati, Darsirah, Daryani, Martani) are left out.
 export const FIRST_NAMES: Record<Gender, readonly string[]> = {
   female: (
     'Agnes Agustina Aisyah Ajeng Alika Almira Amalia Amelia Ami Ana Anastasia Anggun Ani ' +
@@ -38,8 +42,8 @@ export const FIRST_NAMES: Record<Gender, readonly string[]> = {
     'Cahyadi Cahyanto Cahyo Cahyono Caket Cakrabuana Cakrajiya Cakrawala Candra Capa Caraka ' +
     'Carub Catur Caturangga Cawisadi Cawisono Cawuk Cayadi Cecep Cemani Cemeti Cemplunk ' +
     'Cengkal Cengkir Chandra Dacin Dadap Dadi Dagel Daliman Dalimin Daliono Damar Damu Danang ' +
-    'Daniswara Danu Danuja Dariati Darijan Darimin Darmaji Darman Darmana Darmanto Darsirah ' +
-    'Dartono Daru Daruna Daryani Dasa Digdaya Dimas Dimaz Dipa Dirja Dodo Dono Drajat Edi ' +
+    'Daniswara Danu Danuja Darijan Darimin Darmaji Darman Darmana Darmanto ' +
+    'Dartono Daru Daruna Dasa Digdaya Dimas Dimaz Dipa Dirja Dodo Dono Drajat Edi ' +
     'Edison Edward Ega Eja Eko Elon Eluh Elvin Eman Emas Embuh Emil Emin Emong Empluk Endra ' +
     'Enteng Erik Estiawan Estiono Gada Gadang Gading Gaduh Gaiman Galak Galang Galar Galih ' +
     'Galiono Galuh Galur Gaman Gamani Gamanto Gambira Gamblang Ganda Gandewa Gandi Ganep ' +
@@ -55,10 +59,10 @@ export const FIRST_NAMES: Record<Gender, readonly string[]> = {
     'Kuncara Kunthara Kurnia Kusuma Labuh Laksana Lamar Lanang Langgeng Lanjar Lantar ' +
     'Lasmanto Lasmono Laswi Latif Lega Legawa Lembah Leo Liman Limar Luhung Luis Lukita ' +
     'Lukman Luluh Lulut Lurhur Lutfan Luthfi Luwar Luwes Mahdi Mahesa Mahfud Mahmud Makara ' +
-    'Makuta Malik Maman Manah Maras Margana Mariadi Marsito Marsudi Martaka Martana Martani ' +
+    'Makuta Malik Maman Manah Maras Margana Mariadi Marsito Marsudi Martaka Martana ' +
     'Marwata Maryadi Maryanto Mitra Muhammad Mujur Mulya Mulyanto Mulyono Mumpuni Muni ' +
     'Mursinin Mursita Murti Mustika Mustofa Najam Najib Nalar Naradi Nardi Narji Nasab Nasim ' +
-    'Nasrullah Niyaga Nrima Nugraha Nyana Nyoman Okta Okto Olga Oman Omar Opan Opung Oskar ' +
+    'Nasrullah Niyaga Nrima Nugraha Nyana Nyoman Okta Okto Oman Omar Opan Opung Oskar ' +
     'Ozy Paiman Panca Pandu Pangeran Pangestu Panji Pardi Parman Perkasa Praba Prabawa ' +
     'Prabowo Prabu Prakosa Pranata Pranawa Prasetya Prasetyo Prayitna Prayoga Prayogo Prima ' +
     'Purwa Purwadi Purwanto Putu Raden Radika Radit Raditya Rafi Rafid Raharja Rahman Rahmat ' +
@@ -141,7 +145,11 @@ function pick<T>(rng: RngState, items: readonly T[]): T {
 /** First and last name of the same gender, so a man is never "Wahyu Rahayu". */
 function drawIdentity(rng: RngState): Identity {
   const gender: Gender = nextFloat(rng) < 0.5 ? 'female' : 'male';
-  return { name: `${pick(rng, FIRST_NAMES[gender])} ${pick(rng, LAST_NAMES[gender])}`, gender };
+  const first = pick(rng, FIRST_NAMES[gender]);
+  // Some names are both first and last names: never "Lestari Lestari".
+  let last = pick(rng, LAST_NAMES[gender]);
+  while (last === first) last = pick(rng, LAST_NAMES[gender]);
+  return { name: `${first} ${last}`, gender };
 }
 
 /**

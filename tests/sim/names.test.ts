@@ -3,6 +3,7 @@ import {
   customerIdentity,
   customerName,
   FIRST_NAMES,
+  GENDERS,
   LAST_NAMES,
   staffName,
 } from '@/sim/content/names';
@@ -19,6 +20,20 @@ describe('staffName', () => {
       expect(rest).toEqual([]);
       expect(FIRST_NAMES[gender]).toContain(first);
       expect(LAST_NAMES[gender]).toContain(last);
+    }
+  });
+
+  it('never gives the same first and last name ("Lestari Lestari")', () => {
+    const rng = createRng(3, 3);
+    for (let i = 0; i < 3000; i++) {
+      const [first, last] = staffName(rng, nobodyTaken).name.split(' ');
+      expect(first).not.toBe(last);
+    }
+  });
+
+  it('keeps clearly female names out of the male first names', () => {
+    for (const name of ['Olga', 'Dariati', 'Darsirah', 'Daryani', 'Martani']) {
+      expect(FIRST_NAMES.male).not.toContain(name);
     }
   });
 
@@ -50,7 +65,7 @@ describe('staffName', () => {
   });
 
   it('always fits the 24-character name rule, even with an initial', () => {
-    for (const gender of ['female', 'male'] as const) {
+    for (const gender of GENDERS) {
       const longest = Math.max(...FIRST_NAMES[gender].map((name) => name.length));
       const longestLast = Math.max(...LAST_NAMES[gender].map((name) => name.length));
       expect(longest + 1 + longestLast + ' X.'.length).toBeLessThanOrEqual(24);
@@ -74,6 +89,6 @@ describe('customer identity', () => {
 
   it('gives both genders', () => {
     const genders = new Set(Array.from({ length: 50 }, (_, id) => customerIdentity(42, id).gender));
-    expect(genders).toEqual(new Set(['female', 'male']));
+    expect(genders).toEqual(new Set(GENDERS));
   });
 });

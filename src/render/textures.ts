@@ -125,6 +125,8 @@ function person(
   figure.circle(0, -33, 7).fill(SKIN).stroke(SOFT_OUTLINE);
   if (view.side === 'back') {
     figure.circle(0, -34, 7.2).fill(HAIR);
+    // From behind, long hair falls over the shoulders and the back of the shirt.
+    if (view.gender === 'female') figure.roundRect(-8.2, -38, 16.4, 18, 6).fill(HAIR);
   } else {
     // Hairline above the brows (brows sit at y -34.6 to -35.5), so expressions stay readable.
     arcPath(figure, { x: 0, y: -35.8 }, 7.2, Math.PI, 2 * Math.PI)

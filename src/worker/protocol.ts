@@ -137,7 +137,9 @@ const EMOTES = [
   'angry',
 ] as const satisfies readonly RenderAgent['emote'][];
 const EMOTE_STRIDE = 16;
-const GENDERS = ['male', 'female'] as const satisfies readonly RenderAgent['gender'][];
+// Like the other code lists here, written out so the main thread does not bundle the sim's
+// name data; `satisfies` keeps it in line with the Gender type.
+const GENDER_CODES = ['male', 'female'] as const satisfies readonly RenderAgent['gender'][];
 const KIND_STRIDE = 8;
 const HEADER_FLOATS = 1;
 const FLOATS_PER_AGENT = 6;
@@ -167,7 +169,7 @@ export function encodeRenderFrame(
     frame[offset + 1] = agent.x;
     frame[offset + 2] = agent.y;
     frame[offset + 3] =
-      codeOf(AGENT_KINDS, agent.kind) + codeOf(GENDERS, agent.gender) * KIND_STRIDE;
+      codeOf(AGENT_KINDS, agent.kind) + codeOf(GENDER_CODES, agent.gender) * KIND_STRIDE;
     frame[offset + 4] =
       codeOf(AGENT_STATES, agent.state) + codeOf(EMOTES, agent.emote) * EMOTE_STRIDE;
     frame[offset + 5] = codeOf(FACINGS, agent.facing);
@@ -186,7 +188,7 @@ export function decodeRenderFrame(buffer: ArrayBuffer): { tick: number; agents: 
       x: frame[offset + 1] ?? 0,
       y: frame[offset + 2] ?? 0,
       kind: valueOf(AGENT_KINDS, kindAndGender % KIND_STRIDE),
-      gender: valueOf(GENDERS, Math.floor(kindAndGender / KIND_STRIDE)),
+      gender: valueOf(GENDER_CODES, Math.floor(kindAndGender / KIND_STRIDE)),
       state: valueOf(AGENT_STATES, stateAndEmote % EMOTE_STRIDE),
       emote: valueOf(EMOTES, Math.floor(stateAndEmote / EMOTE_STRIDE)),
       facing: valueOf(FACINGS, frame[offset + 5] ?? 0),

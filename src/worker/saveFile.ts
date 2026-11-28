@@ -1,5 +1,4 @@
 import { createUiSnapshot, drawCandidates, type GameState } from '../sim';
-import { FIRST_NAMES } from '../sim/content/names';
 import { products } from '../sim/content/products';
 import { STARTING_MAP } from '../sim/content/maps';
 import { parseLayout } from '../sim/world/layout';
@@ -132,17 +131,18 @@ const MIGRATIONS: Record<number, (save: VersionedSave) => VersionedSave> = {
     };
   },
   // Names and sprites by gender: the owner was not asked before (male), staff and candidates get
-  // the gender of their first name; the female first names of saves before this version are
-  // listed here, since the name lists were replaced.
+  // the gender of their first name. Saves before this version only hold names from the old
+  // lists, so the old female first names (frozen above) decide it.
   5: (save) => {
     const legacyFemale = new Set(LEGACY_FEMALE_FIRST_NAMES);
     const genderOf = (name: unknown) => {
       const first = typeof name === 'string' ? (name.split(' ')[0] ?? '') : '';
-      return FIRST_NAMES.female.includes(first) || legacyFemale.has(first) ? 'female' : 'male';
+      return legacyFemale.has(first) ? 'female' : 'male';
     };
     const withGender = (person: Record<string, unknown>) => ({
       ...person,
-      gender: person.role === 'owner' ? 'male' : genderOf(person.name),
+      // A save that already knows the gender keeps it.
+      gender: person.gender ?? (person.role === 'owner' ? 'male' : genderOf(person.name)),
     });
     const list = (value: unknown): Record<string, unknown>[] => (Array.isArray(value) ? value : []);
     return {

@@ -340,3 +340,9 @@ Fase 5 dikirim dalam 7 PR berurutan (disetujui). Ini PR pertama.
 - **Save versi 6:**
   - Pemilik dari save lama menjadi Bapak.
   - Kandidat dan karyawan dari save lama diberi gender menurut nama depannya, termasuk daftar nama wanita lama.
+- Code review PR #12 (`/code-review high`) menemukan 5 masalah. Semuanya valid dan sudah diperbaiki:
+  - **Dari belakang, wanita tampak seperti pria**, karena rambut panjang tertutup baju dan kepala. Kini rambut jatuh di atas bahu pada tampilan belakang.
+  - **Nama depan dan belakang bisa sama** ("Lestari Lestari"), karena 13 nama wanita dan 13 nama pria ada di kedua daftar. Kini nama belakang diambil ulang bila sama dengan nama depan.
+  - **Lima nama bernuansa wanita di daftar pria Faker** (Olga, Dariati, Darsirah, Daryani, Martani) dibuang.
+  - **Migrasi v5 → v6 kini hanya memakai daftar nama wanita lama yang dibekukan**, sehingga hasilnya tidak berubah bila `names.ts` diedit nanti. Gender yang sudah ada di save dipertahankan.
+  - **`GENDERS` dan `Gender` kini satu sumber** di `content/names.ts`. Kode biner di protokol tetap ditulis tersendiri (diperiksa dengan `satisfies`), seperti daftar kode lain di sana, supaya main thread tidak ikut memuat data nama.

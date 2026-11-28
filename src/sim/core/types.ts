@@ -1,7 +1,10 @@
 import type { Command, RejectionReason } from '../commands';
+import type { Gender } from '../content/names';
 import type { ProductId } from '../content/products';
 import type { StageId } from '../content/stages';
 import type { RngState, RngStream } from './rng';
+
+export type { Gender };
 
 // GameState is plain data only, so it serializes as-is (PLAN section 2).
 
@@ -16,9 +19,6 @@ export interface Walker {
 }
 
 export type StaffRole = 'cashier' | 'stocker';
-
-/** Picks the salutation (Pak or Bu) and the sprite. */
-export type Gender = 'female' | 'male';
 
 /** Someone on the hiring list; hiring keeps the id, so a candidate becomes that Person. */
 export interface Candidate {
