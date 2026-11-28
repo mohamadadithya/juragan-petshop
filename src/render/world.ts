@@ -1,8 +1,8 @@
 import { Application, Container, Sprite, type FederatedPointerEvent, type Graphics } from 'pixi.js';
-import type { RenderAgent } from '../sim';
+import type { ProductId, RenderAgent } from '../sim';
 import { decodeRenderFrame, type WorldView } from '../worker/protocol';
-import { clampAxis, depthOf, ISO_TILE, project, tileCentre } from './iso';
-import { createObjects, drawGround } from './scenery';
+import { clampAxis, depthOf, goodsShown, ISO_TILE, project, tileCentre } from './iso';
+import { createScenery, drawGround, GOODS_SLOTS, type Scenery } from './scenery';
 import { createAgentTextures, type AgentTextures, type BodyView } from './textures';
 
 // The world on a canvas in isometric view (PLAN section 7): a cached ground layer, and one
@@ -35,6 +35,11 @@ const FACING_VIEW: Record<RenderAgent['facing'], { view: BodyView; mirrored: boo
   up: { view: 'back', mirrored: false },
 };
 
+/** The owner always faces the queue (towards the viewer), so the player sees who serves. */
+const OWNER_VIEW = FACING_VIEW.down;
+const viewOf = (agent: RenderAgent) =>
+  agent.kind === 'owner' ? OWNER_VIEW : FACING_VIEW[agent.facing];
+
 interface Frame {
   receivedAt: number;
   agents: Map<number, RenderAgent>;
@@ -55,8 +60,17 @@ export interface Insets {
   left: number;
 }
 
+/** How full one shelf is, from the latest UI snapshot. */
+export interface ShelfStock {
+  productId: ProductId;
+  units: number;
+  capacity: number;
+}
+
 export interface WorldRenderer {
   setWorld(world: WorldView): void;
+  /** Shows as many packs on each shelf as its stock allows; an empty shelf looks empty. */
+  setShelfStock(stock: readonly ShelfStock[]): void;
   /** Frames the shop inside the part of the canvas the UI does not cover. */
   setInsets(insets: Insets): void;
   pushFrame(buffer: ArrayBuffer): void;
@@ -125,7 +139,8 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
   // hidden and reused, so the scene never grows with the number of customers ever seen.
   const sprites = new Map<number, AgentSprite>();
   const freeSprites: AgentSprite[] = [];
-  let objects: Graphics[] = [];
+  let scenery: Scenery = { objects: [], occluders: [], goods: new Map() };
+  let shelfStock: readonly ShelfStock[] = [];
   let world: WorldView | null = null;
   let previous: Frame | null = null;
   let latest: Frame | null = null;
@@ -207,10 +222,19 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
   }
 
   function bodyTexture(agent: RenderAgent) {
-    const { view } = FACING_VIEW[agent.facing];
-    if (agent.kind === 'owner') return textures.owner[view];
-    const outfit = textures.customers[agent.id % textures.customers.length];
-    return (outfit ?? textures.owner)[view];
+    const outfit =
+      agent.kind === 'owner'
+        ? textures.owner
+        : (textures.customers[agent.id % textures.customers.length] ?? textures.owner);
+    const { view } = viewOf(agent);
+    return view === 'back' ? outfit.back : outfit.front[agent.emote];
+  }
+
+  function showShelfStock(): void {
+    for (const { productId, units, capacity } of shelfStock) {
+      const shown = goodsShown(units, capacity, GOODS_SLOTS);
+      scenery.goods.get(productId)?.forEach((pack, index) => (pack.visible = index < shown));
+    }
   }
 
   function draw(): void {
@@ -230,7 +254,7 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
       const walking = WALKING_STATES.has(agent.state);
       const bob = walking ? Math.abs(Math.sin(time * 12 + agent.id)) * 2 : 0;
       const breathe = agent.state === 'WORKING' ? 1 + Math.sin(time * 10) * 0.03 : 1;
-      const { mirrored } = FACING_VIEW[agent.facing];
+      const { mirrored } = viewOf(agent);
 
       body.texture = bodyTexture(agent);
       body.position.set(x, y - bob);
@@ -246,10 +270,14 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
     }
   }
 
+  /** Depth of a wall, counter or shelf body (a shelf body sits inside its shelf container). */
+  const depthOfObject = (shape: Graphics) =>
+    shape.parent && shape.parent !== sortedLayer ? shape.parent.zIndex : shape.zIndex;
+
   /** Whether a wall, shelf or counter drawn in front of `depth` covers this point. */
   function hiddenByObject(point: { x: number; y: number }, depth: number): boolean {
-    return objects.some(
-      (object) => object.zIndex > depth && object.containsPoint(object.toLocal(point, camera)),
+    return scenery.occluders.some(
+      (shape) => depthOfObject(shape) > depth && shape.containsPoint(shape.toLocal(point, camera)),
     );
   }
 
@@ -328,14 +356,19 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
       // Not cached as a texture: as vector geometry the ground stays sharp at every zoom.
       for (const child of groundLayer.removeChildren()) child.destroy();
       groundLayer.addChild(drawGround(next));
-      for (const object of objects) object.destroy();
-      objects = createObjects(next);
-      sortedLayer.addChild(...objects);
+      for (const object of scenery.objects) object.destroy({ children: true });
+      scenery = createScenery(next, textures.products);
+      sortedLayer.addChild(...scenery.objects);
+      showShelfStock();
       fitCamera();
     },
     setInsets(next) {
       insets = next;
       if (!cameraMoved) fitCamera();
+    },
+    setShelfStock(stock) {
+      shelfStock = stock;
+      showShelfStock();
     },
     pushFrame(buffer) {
       const { agents } = decodeRenderFrame(buffer);
