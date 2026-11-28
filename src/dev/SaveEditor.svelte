@@ -19,6 +19,8 @@
   let json = $state('');
   /** The JSON box has edits that `file` does not have yet. */
   let jsonDirty = $state(false);
+  /** Edits not yet saved or exported, including unapplied JSON. */
+  let unsaved = $state(false);
   let message = $state('');
   // Quick edits target the current shape; the game would migrate an older file over them.
   const outdated = $derived(file !== null && file.schemaVersion < SCHEMA_VERSION);
@@ -57,6 +59,7 @@
     if (!parsed) return;
     file = parsed;
     showJson();
+    unsaved = false;
     message = `Loaded ${from} (schema ${parsed.schemaVersion}).`;
   }
 
@@ -78,6 +81,7 @@
 
   const load = () =>
     reporting(async () => {
+      if (unsaved && !confirm('Discard the unsaved edits?')) return;
       const text = await readSave(sourceSlot);
       if (text) open(text, sourceSlot);
       else message = `${sourceSlot} is empty.`;
@@ -93,14 +97,18 @@
     stored: (file: SaveFile) => number | undefined,
   ): void {
     const input = event.currentTarget as HTMLInputElement;
-    if (file && applyJson() && input.value !== '') {
-      edit(file, Math.max(0, Math.round(Number(input.value))));
+    const value = Math.round(Number(input.value));
+    // Infinity or a huge number would be saved as null.
+    const valid = input.value !== '' && Number.isSafeInteger(value) && value >= 0;
+    if (file && applyJson() && valid) {
+      edit(file, value);
       showJson();
+      unsaved = true;
     }
     input.value = String((file && stored(file)) ?? '');
   }
 
-  const stockOf = (file: SaveFile, productId: string) =>
+  const stockInFile = (file: SaveFile, productId: string) =>
     file.state.inventory.find((stock) => stock.productId === productId);
 
   /** The file as it will be stored: unapplied JSON taken in, derived fields synced. */
@@ -116,22 +124,24 @@
       const result = finished();
       if (!result) return;
       await writeSave(targetSlot, JSON.stringify(result.ready), result.listing);
+      unsaved = false;
       await refreshSlots();
       message = `Saved to ${targetSlot}. Load it from the main menu.`;
     });
 
-  function exportFile(): void {
-    const result = finished();
-    if (!result) return;
-    const { ready } = result;
-    const blob = new Blob([JSON.stringify(ready)], { type: 'application/json' });
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = `juragan-${ready.summary.shopName}-day-${ready.summary.day}.json`;
-    link.click();
-    // Some browsers read the blob after click() returns.
-    setTimeout(() => URL.revokeObjectURL(link.href));
-  }
+  const exportFile = () =>
+    reporting(() => {
+      const result = finished();
+      if (!result) return;
+      const { ready } = result;
+      const blob = new Blob([JSON.stringify(ready)], { type: 'application/json' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = `juragan-${ready.summary.shopName}-day-${ready.summary.day}.json`;
+      link.click();
+      // Some browsers read the blob after click() returns.
+      setTimeout(() => URL.revokeObjectURL(link.href));
+    });
 
   async function importFile(event: Event): Promise<void> {
     const input = event.currentTarget as HTMLInputElement;
@@ -148,8 +158,9 @@
   </header>
   <p class="hint">
     Edits the stored file directly. Close the game in other tabs first: its autosave can overwrite
-    your changes. On save, the starting capital absorbs money edits so the ledger invariant holds;
-    other invariants are not checked.
+    your changes. On save, the starting capital absorbs money edits so the ledger invariant holds.
+    Nothing else is checked: prices outside the allowed range, stock above capacity and so on. The
+    day shown in the menu does not follow tick edits.
   </p>
 
   <section class="row">
@@ -239,10 +250,10 @@
                       quickEdit(
                         event,
                         (edited, value) => {
-                          const target = stockOf(edited, stock.productId);
+                          const target = stockInFile(edited, stock.productId);
                           if (target) target[field] = value;
                         },
-                        (edited) => stockOf(edited, stock.productId)?.[field],
+                        (edited) => stockInFile(edited, stock.productId)?.[field],
                       )}
                   />
                 </td>
@@ -255,7 +266,8 @@
 
     <label class="json">
       Raw JSON (whole save file)
-      <textarea bind:value={json} oninput={() => (jsonDirty = true)} spellcheck="false"></textarea>
+      <textarea bind:value={json} oninput={() => (jsonDirty = unsaved = true)} spellcheck="false"
+      ></textarea>
     </label>
 
     <section class="row">

@@ -17,6 +17,14 @@ export function saveProblem(value: unknown): string | null {
   if (!Array.isArray(state.ledger) || !Array.isArray(state.people)) {
     return 'Not a save file: state needs ledger and people lists.';
   }
+  // Money must stay exact integer Rupiah (PLAN section 2).
+  const amounts = [
+    state.money,
+    ...state.ledger.map((entry) => (isObject(entry) ? entry.amount : null)),
+  ];
+  if (!amounts.every((amount) => Number.isSafeInteger(amount))) {
+    return 'Money and every ledger amount must be whole Rupiah.';
+  }
   return null;
 }
 

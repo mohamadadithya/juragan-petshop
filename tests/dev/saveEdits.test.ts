@@ -32,6 +32,9 @@ describe('saveProblem', () => {
       { schemaVersion: SCHEMA_VERSION },
       { schemaVersion: SCHEMA_VERSION, state: {}, summary: {} },
       { ...saveFile(), schemaVersion: SCHEMA_VERSION + 1 },
+      { ...saveFile(), state: { ...saveFile().state, money: 1.5 } },
+      { ...saveFile(), state: { ...saveFile().state, ledger: [{ amount: '5000' }] } },
+      { ...saveFile(), state: { ...saveFile().state, ledger: [null] } },
     ];
     for (const value of broken) expect(saveProblem(value)).toEqual(expect.any(String));
   });
