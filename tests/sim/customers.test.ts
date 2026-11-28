@@ -2,15 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { config } from '@/sim/config';
 import type { GameState, SimEvent } from '@/sim';
 import { products } from '@/sim/content/products';
-import { TICKS_PER_DAY, TICKS_PER_HOUR } from '@/sim/core/time';
-import { buyChance, simulateHour } from '@/sim/systems/customers';
+import { TICKS_PER_DAY } from '@/sim/core/time';
+import { buyChance, simulateArrivals } from '@/sim/systems/customers';
 import { fillShelves, newGame } from './helpers';
 
-function simulateDay(state: GameState): SimEvent[] {
+/** Aggregate-mode arrivals for every minute of one day, starting at `firstTick`. */
+function simulateDay(state: GameState, firstTick = 0): SimEvent[] {
   const events: SimEvent[] = [];
-  for (let tick = 0; tick < TICKS_PER_DAY; tick += TICKS_PER_HOUR) {
+  state.customerMode = 'aggregate';
+  for (let tick = firstTick; tick < firstTick + TICKS_PER_DAY; tick++) {
     state.tick = tick;
-    simulateHour(state, events);
+    simulateArrivals(state, events);
   }
   return events;
 }
@@ -24,7 +26,7 @@ describe('buyChance', () => {
   });
 });
 
-describe('simulateHour (aggregate mode)', () => {
+describe('simulateArrivals (aggregate mode)', () => {
   it('sends everyone home empty-handed when shelves are empty', () => {
     const state = newGame();
     const events = simulateDay(state);
@@ -87,7 +89,6 @@ describe('simulateHour (aggregate mode)', () => {
     simulateDay(state);
     const ticks = state.ledger.map((entry) => entry.tick);
     expect(ticks).toEqual([...ticks].sort((a, b) => a - b));
-    expect(ticks.every((tick) => tick % TICKS_PER_HOUR === 0)).toBe(true);
   });
 
   it('brings more customers on weekends', () => {
@@ -98,10 +99,7 @@ describe('simulateHour (aggregate mode)', () => {
       simulateDay(monday);
       weekday += monday.today.customersArrived;
       const saturday = newGame(seed);
-      for (let tick = 0; tick < TICKS_PER_DAY; tick += TICKS_PER_HOUR) {
-        saturday.tick = 5 * TICKS_PER_DAY + tick;
-        simulateHour(saturday, []);
-      }
+      simulateDay(saturday, 5 * TICKS_PER_DAY);
       weekend += saturday.today.customersArrived;
     }
     expect(weekend / weekday).toBeGreaterThan(1.15);

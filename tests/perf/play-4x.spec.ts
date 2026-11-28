@@ -14,6 +14,16 @@ test('5 minutes at 4x stay free of long tasks', async ({ page }) => {
     const session = await page.context().newCDPSession(page);
     await session.send('Emulation.setCPUThrottlingRate', { rate: CPU_THROTTLE });
   }
+  // Our own record of every long task, to report when they happen (not only how many).
+  await page.addInitScript(() => {
+    const entries: { at: number; ms: number }[] = [];
+    Object.assign(window, { longTaskLog: entries });
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        entries.push({ at: Math.round(entry.startTime), ms: Math.round(entry.duration) });
+      }
+    }).observe({ type: 'longtask', buffered: true });
+  });
   await page.goto('./');
   await page.getByLabel('Nama pemilik').fill('Budi');
   await page.getByLabel('Nama toko').fill('Toko Budi');
@@ -35,6 +45,10 @@ test('5 minutes at 4x stay free of long tasks', async ({ page }) => {
     await page.waitForTimeout(1000);
   }
   const seconds = (Date.now() - startedAt) / 1000;
+  const log = await page.evaluate(
+    () => (window as unknown as { longTaskLog: { at: number; ms: number }[] }).longTaskLog,
+  );
+  console.log(JSON.stringify({ longTaskLog: log }));
   const longTasks = (await readNumber(page, 'dev-long-tasks')) - longTasksAtStart;
   const uiUpdates = (await readNumber(page, 'dev-ui-total')) - uiUpdatesAtStart;
   const maxUiPerSecond = await readNumber(page, 'dev-ui-max');

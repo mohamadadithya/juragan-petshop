@@ -2,52 +2,81 @@ import {
   applyCommands,
   createGame,
   createUiSnapshot,
+  customerName,
+  drawProfile,
+  renderAgents,
+  spawnCustomer,
   step,
+  tileKinds,
   validateNewGame,
+  type Command,
   type GameState,
   type SimEvent,
 } from '../sim';
-import type { MainToWorkerMessage, PerfStats, Speed, WorkerToMainMessage } from './protocol';
-import { encodeSave } from './saveFile';
+import {
+  encodeRenderFrame,
+  type AgentInfo,
+  type MainToWorkerMessage,
+  type PerfStats,
+  type Speed,
+  type WorkerToMainMessage,
+} from './protocol';
+import { decodeSave, encodeSave } from './saveFile';
 
-// PLAN section 4: 1x = 10 ticks per real second; UI messages at most 4 Hz; PERF at 1 Hz.
+// PLAN section 4: 1x = 10 ticks per real second; UI messages at most 4 Hz,
+// render frames at most 20 Hz, PERF at 1 Hz.
 const TICK_MS_AT_1X = 100;
 const UI_INTERVAL_MS = 250;
+const RENDER_INTERVAL_MS = 50;
 const PERF_INTERVAL_MS = 1000;
 // Backlog cap in 1x game time: at most 40 ticks are caught up at once (e.g. after the tab froze).
 const MAX_BACKLOG_MS = 4000;
 
 export interface SimLoopOptions {
-  post: (message: WorkerToMainMessage) => void;
+  post: (message: WorkerToMainMessage, transfer?: Transferable[]) => void;
   /** Real clock in milliseconds; only the worker reads real time (PLAN section 2). */
   now: () => number;
   /** Wall-clock time for the save file's savedAt. */
   wallClock: () => number;
-  measurePerf: boolean;
+  /** Dev builds: PERF messages and DEV_KEEP_AGENTS. */
+  devTools: boolean;
 }
 
 function percentile(sorted: readonly number[], share: number): number {
   return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * share))] ?? 0;
 }
 
-function toPerfStats(tickDurations: number[], elapsedMs: number): PerfStats {
+function toPerfStats(tickDurations: number[], elapsedMs: number, agents: number): PerfStats {
   const sorted = [...tickDurations].sort((a, b) => a - b);
   return {
     tickP50Ms: percentile(sorted, 0.5),
     tickP95Ms: percentile(sorted, 0.95),
     ticksPerSecond: (tickDurations.length * 1000) / elapsedMs,
-    agents: 0,
+    agents,
   };
 }
 
-export function createSimLoop({ post, now, wallClock, measurePerf }: SimLoopOptions) {
+function agentInfo(state: GameState, agentId: number): AgentInfo | null {
+  const agent = renderAgents(state).find((item) => item.id === agentId);
+  if (!agent) return null;
+  const customer = state.customers.find((item) => item.id === agentId);
+  const name =
+    agent.kind === 'owner' ? createUiSnapshot(state).ownerName : customerName(state.seed, agentId);
+  return { name, kind: agent.kind, state: agent.state, items: customer?.basket.length ?? 0 };
+}
+
+export function createSimLoop({ post, now, wallClock, devTools }: SimLoopOptions) {
   let state: GameState | null = null;
   let speed: Speed = 0;
+  let visible = true;
+  let keepAgents = 0;
   let accumulatorMs = 0;
   let lastFrameAt = now();
   let lastUiAt = Number.NEGATIVE_INFINITY;
+  let lastRenderAt = Number.NEGATIVE_INFINITY;
   let lastPerfAt = now();
   let uiDirty = false;
+  let renderDirty = false;
   let pendingEvents: SimEvent[] = [];
   let tickDurations: number[] = [];
 
@@ -65,24 +94,78 @@ export function createSimLoop({ post, now, wallClock, measurePerf }: SimLoopOpti
     lastUiAt = at;
   }
 
+  function flushRender(at: number): void {
+    if (!state || !visible || !renderDirty || at - lastRenderAt < RENDER_INTERVAL_MS) return;
+    const { buffer } = encodeRenderFrame(state.tick, renderAgents(state));
+    post({ type: 'RENDER_FRAME', buffer }, [buffer]);
+    renderDirty = false;
+    lastRenderAt = at;
+  }
+
+  function apply(game: GameState, command: Command): void {
+    pendingEvents.push(...applyCommands(game, [command]));
+    uiDirty = true;
+    renderDirty = true;
+  }
+
+  /** A mode switch changes the simulation, so it goes through a command (PLAN section 7). */
+  function applyVisibility(game: GameState): void {
+    // A finished game no longer simulates customers, and would reject the command.
+    if (game.status !== 'running') return;
+    apply(game, { type: 'SET_CUSTOMER_MODE', mode: visible ? 'agents' : 'aggregate' });
+  }
+
   function start(game: GameState): void {
     state = game;
     speed = 0;
     accumulatorMs = 0;
     pendingEvents = [];
+    const { width, height, shelves } = game.layout;
+    post({
+      type: 'WORLD_LAYOUT',
+      world: {
+        width,
+        height,
+        tiles: tileKinds(game.layout),
+        shelves: shelves.map(({ productId, tile }) => ({ productId, tile })),
+      },
+    });
+    applyVisibility(game);
     uiDirty = true;
+    renderDirty = true;
     lastUiAt = Number.NEGATIVE_INFINITY;
+    lastRenderAt = Number.NEGATIVE_INFINITY;
     flushUi(now());
+    flushRender(now());
+  }
+
+  function loadGame(file: string): void {
+    let loaded: GameState;
+    try {
+      loaded = decodeSave(file).state;
+    } catch {
+      post({ type: 'LOAD_REJECTED' });
+      return;
+    }
+    start(loaded);
+  }
+
+  function keepCustomers(game: GameState): void {
+    while (game.customers.length < keepAgents) {
+      spawnCustomer(game, drawProfile(game.rng.customers));
+    }
   }
 
   function runTicks(game: GameState, elapsedMs: number): void {
     accumulatorMs = Math.min(accumulatorMs + elapsedMs * speed, MAX_BACKLOG_MS);
     while (speed > 0 && game.status === 'running' && accumulatorMs >= TICK_MS_AT_1X) {
       accumulatorMs -= TICK_MS_AT_1X;
-      const startedAt = measurePerf ? now() : 0;
+      keepCustomers(game);
+      const startedAt = devTools ? now() : 0;
       const events = step(game, []);
-      if (measurePerf) tickDurations.push(now() - startedAt);
+      if (devTools) tickDurations.push(now() - startedAt);
       uiDirty = true;
+      renderDirty = true;
       for (const event of events) {
         if (event.type !== 'DAY_ENDED') {
           pendingEvents.push(event);
@@ -92,15 +175,14 @@ export function createSimLoop({ post, now, wallClock, measurePerf }: SimLoopOpti
         post({ type: 'DAY_REPORT', report: event.report });
         speed = 0;
         accumulatorMs = 0;
-        // Skip the 4 Hz throttle once, so the report never shows next to the old day.
-        lastUiAt = Number.NEGATIVE_INFINITY;
       }
     }
   }
 
   function reportPerf(at: number): void {
-    if (!measurePerf || at - lastPerfAt < PERF_INTERVAL_MS) return;
-    post({ type: 'PERF', stats: toPerfStats(tickDurations, at - lastPerfAt) });
+    if (!devTools || at - lastPerfAt < PERF_INTERVAL_MS) return;
+    const agents = state?.customers.length ?? 0;
+    post({ type: 'PERF', stats: toPerfStats(tickDurations, at - lastPerfAt, agents) });
     tickDurations = [];
     lastPerfAt = at;
   }
@@ -110,7 +192,7 @@ export function createSimLoop({ post, now, wallClock, measurePerf }: SimLoopOpti
       case 'INIT': {
         const { game } = message;
         if (game.kind === 'load') {
-          start(game.state);
+          loadGame(game.file);
           return;
         }
         const violations = validateNewGame(game);
@@ -122,9 +204,7 @@ export function createSimLoop({ post, now, wallClock, measurePerf }: SimLoopOpti
         return;
       }
       case 'COMMAND':
-        if (!state) return;
-        pendingEvents.push(...applyCommands(state, [message.command]));
-        uiDirty = true;
+        if (state) apply(state, message.command);
         return;
       case 'SET_SPEED':
         speed = message.speed;
@@ -134,6 +214,21 @@ export function createSimLoop({ post, now, wallClock, measurePerf }: SimLoopOpti
         if (!state) return;
         post({ type: 'SAVE_DATA', slot: message.slot, ...encodeSave(state, wallClock()) });
         return;
+      case 'VISIBILITY':
+        visible = message.visible;
+        if (state) applyVisibility(state);
+        return;
+      case 'REQUEST_AGENT_INFO':
+        if (!state) return;
+        post({
+          type: 'AGENT_INFO',
+          agentId: message.agentId,
+          info: agentInfo(state, message.agentId),
+        });
+        return;
+      case 'DEV_KEEP_AGENTS':
+        if (devTools) keepAgents = message.count;
+        return;
     }
   }
 
@@ -142,6 +237,7 @@ export function createSimLoop({ post, now, wallClock, measurePerf }: SimLoopOpti
     if (state && speed > 0) runTicks(state, at - lastFrameAt);
     lastFrameAt = at;
     flushUi(at);
+    flushRender(at);
     reportPerf(at);
   }
 

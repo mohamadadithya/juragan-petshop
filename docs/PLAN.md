@@ -378,7 +378,7 @@ DoD:
 
 DoD:
 
-- Playtest 15 menit tanpa bug pemblokir; 3 hal paling membosankan dicatat di devlog.
+- Playtest 15 menit tanpa bug pemblokir; 3 hal paling membosankan dicatat di devlog. (Ditunda: dilakukan pemilik proyek setelah semua fase selesai.)
 - 0 long task > 50 ms di main thread selama 5 menit bermain di 4x.
 - Update UI ≤ 4 kali per detik (counter).
 - Test round-trip: save → load → hash state sama.
@@ -387,14 +387,14 @@ DoD:
 
 ### Fase 3 — Dunia hidup: peta dan pembeli (±3 minggu)
 
-- [ ] `world/`: grid, POI, A\*, path cache dengan `layoutVersion`.
-- [ ] Pembeli sebagai agen dengan state machine (bagian 7); mode agregat tetap dipakai saat tab tersembunyi.
-- [ ] `customerName(seed, id)` untuk tooltip hover dan toast bernama.
-- [ ] Satu kasir default (pemilik) melayani antrean.
-- [ ] `RENDER_FRAME` sebagai `Float32Array` transferable, ≤ 20 Hz.
-- [ ] `render/`: tilemap PixiJS, pool sprite, interpolasi, kamera; bentuk placeholder dulu, lalu aset CC0.
-- [ ] Emote senang, bingung, marah.
-- [ ] `scripts/bench.ts`.
+- [x] `world/`: grid, POI, A\*, path cache dengan `layoutVersion`.
+- [x] Pembeli sebagai agen dengan state machine (bagian 7); mode agregat tetap dipakai saat tab tersembunyi.
+- [x] `customerName(seed, id)` untuk tooltip hover dan toast bernama.
+- [x] Satu kasir default (pemilik) melayani antrean.
+- [x] `RENDER_FRAME` sebagai `Float32Array` transferable, ≤ 20 Hz.
+- [x] `render/`: tilemap PixiJS, pool sprite, interpolasi, kamera; bentuk placeholder dulu, lalu aset CC0 (aset CC0 ditunda ke Fase 6, disetujui saat Fase 3 dimulai).
+- [x] Emote senang, bingung, marah.
+- [x] `scripts/bench.ts`.
 
 DoD:
 
@@ -444,6 +444,7 @@ DoD:
 - [ ] Pengaturan: volume, kecepatan default, reduced motion.
 - [ ] Aksesibilitas: semua panel bisa dioperasikan dengan keyboard; kontras teks UI memenuhi WCAG AA.
 - [ ] Suara (opsional).
+- [ ] Hilangkan 2 long task > 50 ms saat toko tutup dengan throttle CPU 4× (render kartu laporan + layout ulang; sisa dari Fase 2 dan 3, lihat `docs/perf.md`).
 - [ ] README: GIF demo, diagram arsitektur, tabel angka dari `docs/perf.md`, cara menjalankan.
 - [ ] Lighthouse CI.
 - [ ] Studi kasus portfolio: masalah → keputusan arsitektur → angka hasil.

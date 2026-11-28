@@ -109,3 +109,27 @@ test('tells the player when a save cannot be loaded', async ({ page }) => {
   await expect(page.getByText('Save tidak bisa dimuat')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Juragan Petshop' })).toBeVisible();
 });
+
+test('shows the owner name when hovering the owner in the world', async ({ page }) => {
+  await page.goto('./');
+  await page.getByLabel('Nama pemilik').fill('Budi');
+  await page.getByLabel('Nama toko').fill('Toko Budi');
+  await page.getByRole('button', { name: 'Buka toko' }).click();
+  const world = page.getByTestId('world');
+  await expect(world.locator('canvas')).toBeVisible();
+  const box = await world.boundingBox();
+  if (!box) throw new Error('world has no size');
+
+  // Sweep the canvas until the cursor lands on the owner behind the counter.
+  const tooltip = page.getByRole('tooltip');
+  for (let y = box.y + 8; y < box.y + box.height; y += 12) {
+    for (let x = box.x + box.width / 2; x < box.x + box.width; x += 12) {
+      await page.mouse.move(x, y);
+      if (await tooltip.isVisible()) {
+        await expect(tooltip).toContainText('Budi (Pemilik)');
+        return;
+      }
+    }
+  }
+  throw new Error('No tooltip found over the owner');
+});

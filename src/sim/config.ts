@@ -26,6 +26,10 @@ export const config = {
     patienceMinutes: { min: 3, max: 8 },
     serviceMinutes: { min: 1, max: 2 },
     minBuyChance: 0.05,
+    browseMinutes: { min: 2, max: 5 },
+    // PLAN section 7: agents walk tile to tile; 0.5 = one tile every 2 game minutes.
+    walkTilesPerTick: 0.5,
+    emoteTicks: 15,
   },
 
   // Per wished item; a customer who leaves angry scores 0.

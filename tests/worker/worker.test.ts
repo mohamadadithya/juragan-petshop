@@ -4,12 +4,16 @@ import type { WorkerToMainMessage } from '@/worker/protocol';
 
 it('starts a game in the worker and answers with a UI snapshot', async () => {
   const worker = createSimWorker();
-  const firstMessage = new Promise<WorkerToMainMessage>((resolve) => worker.onMessage(resolve));
+  const firstSnapshot = new Promise<WorkerToMainMessage>((resolve) =>
+    worker.onMessage((message) => {
+      if (message.type === 'UI_SNAPSHOT') resolve(message);
+    }),
+  );
   worker.send({
     type: 'INIT',
     game: { kind: 'new', seed: 1, ownerName: 'Budi', shopName: 'Toko Budi' },
   });
-  await expect(firstMessage).resolves.toMatchObject({
+  await expect(firstSnapshot).resolves.toMatchObject({
     type: 'UI_SNAPSHOT',
     speed: 0,
     snapshot: { day: 1, shopName: 'Toko Budi' },

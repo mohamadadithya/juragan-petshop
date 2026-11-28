@@ -1,4 +1,4 @@
-import { createGame, step, type DayReport, type GameState } from '@/sim';
+import { createGame, step, type CustomerMode, type DayReport, type GameState } from '@/sim';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '@/sim/core/time';
 import type { Bot } from './bots';
 
@@ -15,9 +15,18 @@ export function leftAngryShare(reports: readonly DayReport[]): number {
   return arrived === 0 ? 0 : angry / arrived;
 }
 
+export interface RunOptions {
+  seed: number;
+  days: number;
+  bot: Bot;
+  /** PLAN section 7: balancing and simulate.ts use the aggregate model unless told otherwise. */
+  customerMode?: CustomerMode;
+}
+
 /** Plays `days` days headless, stopping early on bankruptcy. */
-export function runGame({ seed, days, bot }: { seed: number; days: number; bot: Bot }): GameRun {
+export function runGame({ seed, days, bot, customerMode = 'aggregate' }: RunOptions): GameRun {
   const state = createGame({ seed, ownerName: 'Bot', shopName: 'Toko Bot' });
+  state.customerMode = customerMode;
   const reports: DayReport[] = [];
   const endTick = days * TICKS_PER_DAY;
   while (state.tick < endTick && state.status === 'running') {
