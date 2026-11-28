@@ -114,6 +114,16 @@ describe('grooming stage', () => {
   });
 });
 
+describe('BUY_UPGRADE after the last stage', () => {
+  it('is rejected with MAX_STAGE', () => {
+    const state = newGame();
+    openUpTo(state, stages.at(-1)?.id ?? 'kiosk');
+    expect(applyCommands(state, [{ type: 'BUY_UPGRADE' }])).toContainEqual(
+      expect.objectContaining({ type: 'COMMAND_REJECTED', reason: 'MAX_STAGE' }),
+    );
+  });
+});
+
 describe('SET_SERVICE_PRICE', () => {
   it('sets a valid price once grooming is open', () => {
     const state = newGame();
@@ -197,6 +207,35 @@ describe('grooming visits', () => {
     );
     const report = events.find((event) => event.type === 'DAY_ENDED');
     expect(report?.type === 'DAY_ENDED' && report.report.groomed).toBeGreaterThanOrEqual(1);
+  });
+
+  it('lets the customer wait again, and never charges, when the groomer is fired mid-grooming', () => {
+    const state = groomingDay();
+    const groomer = hireGroomer(state);
+    const customer = spawnGroomingCustomer(state, { service: 1, pet: 'dog', patience: 30 });
+    while (!customer.groomingStarted) tickGrooming(state);
+    expect(applyCommands(state, [{ type: 'FIRE_STAFF', personId: groomer.id }])).toEqual([]);
+    expect(customer.groomingStarted).toBe(false);
+    const events = runVisit(state);
+    expect(events.some((event) => event.type === 'SALE')).toBe(false);
+    expect(state.today.groomingLeftAngry).toBe(1);
+  });
+
+  it('settles grooming customers by the aggregate rules when the tab is hidden', () => {
+    const state = groomingDay();
+    hireGroomer(state);
+    const busy = spawnGroomingCustomer(state, { service: 1, pet: 'dog', patience: 120 });
+    while (!busy.groomingStarted) tickGrooming(state);
+    const waiting = spawnGroomingCustomer(state, { service: 0, pet: 'cat', patience: 120 });
+    const arrived = state.today.groomingArrived;
+    const events = applyCommands(state, [{ type: 'SET_CUSTOMER_MODE', mode: 'aggregate' }]);
+    expect(state.groomingCustomers).toEqual([]);
+    expect(state.today.groomingArrived).toBe(arrived);
+    // Both paid: the running haircut now, the waiting bath after it in the aggregate queue.
+    expect(
+      events.filter((event) => event.type === 'SALE').map((event) => event.customerId),
+    ).toEqual([busy.id, waiting.id]);
+    expect(Math.max(...state.tableFreeAtTick)).toBeGreaterThan(state.tick + services[0].minutes);
   });
 
   it('resolves grooming visits instantly in the aggregate model, limited by groomers', () => {

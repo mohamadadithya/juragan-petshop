@@ -93,6 +93,8 @@ const MIGRATIONS: Record<number, (save: VersionedSave) => VersionedSave> = {
       layout,
       customers: [],
       today: { ...today, wages: [] },
+      // The next migration adds stages; the hiring list already depends on the stage.
+      stage: 0,
     };
     // The hiring list comes from the save's own `people` stream, as in a new game.
     drawCandidates(migrated as unknown as GameState);
@@ -158,8 +160,8 @@ const MIGRATIONS: Record<number, (save: VersionedSave) => VersionedSave> = {
     };
   },
   // Grooming (Phase 5): its own RNG stream, service prices at their reference, no grooming
-  // customers yet, and the grooming stats in today's numbers. Grooming was never open, so the
-  // layout needs nothing.
+  // customers yet, the grooming stats in today's numbers, and a layout without grooming tables
+  // (grooming was never open).
   6: (save) => {
     const objectOr = (value: unknown) => (typeof value === 'object' && value !== null ? value : {});
     const seed = typeof save.state.seed === 'number' ? save.state.seed : 0;
@@ -172,6 +174,7 @@ const MIGRATIONS: Record<number, (save: VersionedSave) => VersionedSave> = {
           ...objectOr(save.state.rng),
           grooming: createRng(seed, RNG_STREAMS.indexOf('grooming')),
         },
+        layout: { ...objectOr(save.state.layout), groomingTables: [], groomingWaitSpots: [] },
         servicePrices: services.map((service) => service.referencePrice),
         groomingCustomers: [],
         tableFreeAtTick: [],

@@ -51,15 +51,22 @@ function drawCandidate(state: GameState, role: StaffRole): Candidate {
   return { id, name, gender, role, dailyWage: wageFor(role, walkTilesPerTick), walkTilesPerTick };
 }
 
-/** PLAN section 6: a fresh hiring list every night, named from the `people` stream. */
 /** Adds one role's share of candidates to the hiring list. */
-export function addCandidates(state: GameState, role: StaffRole): void {
+function addCandidates(state: GameState, role: StaffRole): void {
   for (let i = 0; i < config.staff.candidatesPerRole; i++) {
     state.candidates.push(drawCandidate(state, role));
   }
 }
 
-/** PLAN section 6: a fresh hiring list every night for the roles open at this stage. */
+/** A stage that opens a staff role puts its candidates on the hiring list at once. */
+export function addCandidatesOpenedBy(state: GameState, stage: StageId): void {
+  for (const role of Object.keys(ROLE_STAGE) as StaffRole[]) {
+    if (ROLE_STAGE[role] === stage) addCandidates(state, role);
+  }
+}
+
+/** PLAN section 6: a fresh hiring list every night for the roles open at this stage, named from
+ *  the `people` stream. */
 export function drawCandidates(state: GameState): void {
   state.candidates = [];
   for (const role of Object.keys(ROLE_STAGE) as StaffRole[]) {

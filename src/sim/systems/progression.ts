@@ -7,7 +7,7 @@ import { record } from '../core/ledger';
 import { isClosed } from '../core/time';
 import type { GameState, Layout, SimEvent } from '../core/types';
 import { isFullyConnected, isWalkable, moveShelf, parseLayout, patchLayout } from '../world/layout';
-import { addCandidates, employeesOf } from './people';
+import { addCandidatesOpenedBy, employeesOf } from './people';
 import { currentTile, standingAt } from './walking';
 
 // Progression (PLAN section 6): stages open in order once their requirements are met and the
@@ -79,8 +79,7 @@ export function buyUpgrade(state: GameState, events: SimEvent[]): RejectionReaso
   record(state, { tick: state.tick, kind: 'RENOVATION', amount: -next.renovationCost });
   state.stage += 1;
   if (layout) useLayout(state, layout);
-  // A new staff role opens with the stage: its candidates join the hiring list at once.
-  if (id === 'grooming') addCandidates(state, 'groomer');
+  addCandidatesOpenedBy(state, id);
   events.push({ type: 'STAGE_UNLOCKED', stage: id });
   return null;
 }

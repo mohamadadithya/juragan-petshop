@@ -246,7 +246,7 @@ export function updateCustomers(state: GameState, events: SimEvent[]): void {
  * shortcut: closing ignores cashier capacity; add a "last call" if late crowds become a problem.
  */
 export function closeShop(state: GameState, events: SimEvent[]): void {
-  settleAllGrooming(state, events);
+  settleAllGrooming(state, events, true);
   for (const customer of state.customers) {
     if (LEAVING_STATES.has(customer.state)) continue;
     const visited = customer.wishCount - customer.wishlist.length;

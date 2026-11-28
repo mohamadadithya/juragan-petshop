@@ -64,11 +64,28 @@ describe('save files', () => {
   it('migrates a version 3 save (Phase 3, no staff or warehouse) to the current version', () => {
     const { state } = runGame({ seed: 8, days: 2, bot: bots.fair, customerMode: 'agents' });
     const v3 = JSON.parse(encodeSave(state, 0).file);
-    const { candidates, nextPersonNumber, jobs, nextJobId, checkoutFreeAtTick, ...stateV3 } =
-      v3.state;
-    expect([candidates, nextPersonNumber, jobs, nextJobId, checkoutFreeAtTick]).not.toContain(
-      undefined,
-    );
+    const {
+      candidates,
+      nextPersonNumber,
+      jobs,
+      nextJobId,
+      checkoutFreeAtTick,
+      // Version 3 had no stages either (added by the version 4 migration).
+      stage,
+      cumulativeRevenue,
+      announcedStage,
+      ...stateV3
+    } = v3.state;
+    expect([
+      candidates,
+      nextPersonNumber,
+      jobs,
+      nextJobId,
+      checkoutFreeAtTick,
+      stage,
+      cumulativeRevenue,
+      announcedStage,
+    ]).not.toContain(undefined);
     v3.schemaVersion = 3;
     v3.state = {
       ...stateV3,
@@ -150,9 +167,14 @@ describe('save files', () => {
     expect([servicePrices, groomingCustomers, tableFreeAtTick]).not.toContain(undefined);
     const { groomingArrived, groomed, groomingLeftAngry, ...todayV6 } = stateV6.today;
     expect([groomingArrived, groomed, groomingLeftAngry]).not.toContain(undefined);
+    const { groomingTables, groomingWaitSpots, ...layoutV6 } = stateV6.layout;
+    expect([groomingTables, groomingWaitSpots]).not.toContain(undefined);
     v6.schemaVersion = 6;
-    v6.state = { ...stateV6, today: todayV6 };
-    expect(hashState(decodeSave(JSON.stringify(v6)).state)).toBe(hashState(state));
+    v6.state = { ...stateV6, today: todayV6, layout: layoutV6 };
+    const migrated = decodeSave(JSON.stringify(v6)).state;
+    expect(hashState(migrated)).toBe(hashState(state));
+    // The migrated layout must work with the grooming systems (review PR #14).
+    expect(() => step(migrated, [])).not.toThrow();
   });
 
   it('lets orders placed while preparing (saved at tick 0 by version 2) arrive on day 1', () => {

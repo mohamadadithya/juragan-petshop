@@ -158,6 +158,7 @@ function dropJob(state: GameState, employee: Employee): void {
   if (job) {
     job.assignee = null;
     if (job.kind === 'RESTOCK') itemAt(state.inventory, job.target).warehouse += employee.carrying;
+    if (job.kind === 'GROOM') stopGrooming(state, job.target);
   }
   employee.carrying = 0;
   employee.jobId = null;
@@ -195,6 +196,14 @@ function startGrooming(state: GameState, employee: Employee, table: number): voi
   }
   customer.groomingStarted = true;
   employee.timer = itemAt(services, customer.service).minutes;
+}
+
+/** The groomer left the table unfinished: the owner waits for the next one, with fresh patience. */
+function stopGrooming(state: GameState, table: number): void {
+  const customer = petWaitingAt(state, table);
+  if (!customer) return;
+  customer.groomingStarted = false;
+  customer.waitingSinceTick = state.tick;
 }
 
 function groom(state: GameState, employee: Employee, table: number): void {

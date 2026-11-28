@@ -116,7 +116,7 @@ function setCustomerMode(
   if (!CUSTOMER_MODES.includes(mode)) return 'INVALID_MODE';
   if (mode === 'aggregate' && state.customerMode === 'agents') {
     settleAllAgents(state, events);
-    settleAllGrooming(state, events);
+    settleAllGrooming(state, events, false);
   }
   state.customerMode = mode;
   return null;

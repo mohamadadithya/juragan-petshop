@@ -142,6 +142,11 @@ export function leaveAngry(
 ): void {
   for (const index of basket) itemAt(state.inventory, index).shelf += 1;
   state.today.customersLeftAngry += 1;
+  scoreLeftAngry(state, customerId, events);
+}
+
+/** An angry exit scores 0 and is announced by name; callers count it in their own stat. */
+export function scoreLeftAngry(state: GameState, customerId: number, events: SimEvent[]): void {
   addSatisfaction(state, 0);
   events.push({
     type: 'CUSTOMER_LEFT_ANGRY',
