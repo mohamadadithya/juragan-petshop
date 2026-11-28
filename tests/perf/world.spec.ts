@@ -19,6 +19,7 @@ test(`world with ${AGENTS} agents at 1x`, async ({ page }) => {
   await expect(page.getByTestId('world').locator('canvas')).toBeVisible();
   await page.keyboard.press('`');
   await page.getByRole('button', { name: String(AGENTS), exact: true }).click();
+  await page.getByTestId('closed-shop').getByRole('button', { name: 'Buka toko hari 1' }).click();
   await page.getByRole('button', { name: '1x' }).click();
   await page.waitForTimeout(5_000);
 

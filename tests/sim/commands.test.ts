@@ -7,7 +7,7 @@ import { TICKS_PER_DAY } from '@/sim/core/time';
 import { newGame } from './helpers';
 
 describe('BUY_STOCK', () => {
-  it('pays immediately through the ledger and arrives the next day', () => {
+  it('pays immediately through the ledger and arrives at the next opening', () => {
     const state = newGame();
     expect(
       applyCommand(state, { type: 'BUY_STOCK', productId: 'cat-dry-food-1kg', packs: 1 }),
@@ -15,12 +15,13 @@ describe('BUY_STOCK', () => {
     expect(state.money).toBe(config.startingCapital - 380_000);
     expect(state.ledger).toEqual([{ tick: 0, kind: 'STOCK_PURCHASE', amount: -380_000 }]);
     expect(state.pendingOrders).toEqual([
-      { productId: 'cat-dry-food-1kg', quantity: 10, arrivalDay: 2 },
+      { productId: 'cat-dry-food-1kg', quantity: 10, arrivalDay: 1 },
     ]);
   });
 
   it.each([
-    { label: 'at game start', tick: 0, arrivalDay: 2 },
+    { label: 'while preparing, before day 1 opens', tick: 0, arrivalDay: 1 },
+    { label: 'during day 1', tick: 1, arrivalDay: 2 },
     { label: 'during the day', tick: TICKS_PER_DAY + 1, arrivalDay: 3 },
     { label: 'at night, after day 1 closed', tick: TICKS_PER_DAY, arrivalDay: 2 },
   ])('arrives at the next opening when ordered $label', ({ tick, arrivalDay }) => {

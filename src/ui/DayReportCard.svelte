@@ -47,7 +47,7 @@
   </p>
   <p class="muted">{id.report.nightHint}</p>
 
-  <button class="primary" onclick={game.openNextDay}>
+  <button class="primary" onclick={game.openShop}>
     {id.report.openNextDay(report.day + 1)}
   </button>
 </section>

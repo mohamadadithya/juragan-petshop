@@ -218,7 +218,7 @@ MVP berisi satu kios, lima produk, pembeli, harga, stok, dan laporan harian. Sem
 | Pakan anjing kering 1 kg | 35.000 | 48.000 | 15 | 10 |
 | Mainan hewan | 15.000 | 25.000 | 10 | 10 |
 
-- Pesanan ke supplier datang besok pagi (lead time 1 hari), jadi keputusan stok harus direncanakan. Pesanan yang dibuat saat toko tutup (layar laporan harian) tiba saat toko buka berikutnya; awal permainan dihitung sudah buka, jadi hari 1 tetap tanpa stok.
+- Pesanan ke supplier datang besok pagi (lead time 1 hari), jadi keputusan stok harus direncanakan. Pesanan yang dibuat saat toko tutup tiba saat toko buka berikutnya. Toko tutup berarti malam (layar laporan harian) atau persiapan di awal permainan: permainan dimulai dengan toko tutup, pemain memesan stok dan mengatur harga, lalu menekan "Buka toko hari 1".
 - Kapasitas rak MVP: 50 unit per produk (dinaikkan dari 20 di Fase 1: rak 20 selalu kosong sehingga reputasi bot Wajar jatuh ke ±1 di hari 60); kelebihan masuk gudang (gudang aktif mulai Fase 4, sebelumnya pesanan dibatasi kapasitas rak).
 
 **Model pembeli**
@@ -368,7 +368,7 @@ DoD:
 - Semua invarian (bagian 10) lulus fast-check 1.000 run.
 - Line coverage `src/sim` ≥ 80%.
 - 365 hari headless ≤ 2 detik.
-- Bot Wajar mencapai laba harian positif pertama di hari 2–5 dan tidak bangkrut selama 60 hari; bot Serakah bangkrut sebelum hari 30.
+- Bot Wajar mencapai laba harian positif pertama di hari 2–5 dan tidak bangkrut selama 60 hari; bot Serakah bangkrut sebelum hari 30. (Sejak ada persiapan hari pertama, pita "laba pertama" diganti "saldo kas kembali ke modal awal di hari 5–10"; lihat bagian 10.)
 
 ### Fase 2 — Worker + UI ekonomi, sudah bisa dimainkan (±2 minggu)
 
@@ -502,7 +502,7 @@ Setiap run menghasilkan CSV harian: laba, saldo, reputasi, persentase pembeli pe
 
 | KPI | Bot | Target |
 | --- | --- | --- |
-| Hari pertama laba harian > 0 | Wajar | hari 2–5 |
+| Saldo kas kembali ke modal awal (setelah belanja stok pertama) | Wajar | hari 5–10 |
 | Bangkrut | Pasif | sebelum hari 20 |
 | Bangkrut | Serakah | sebelum hari 30 |
 | Pembeli pergi kesal (mulai Fase 3, saat antrean memakai agen) | Wajar | 5–15% |

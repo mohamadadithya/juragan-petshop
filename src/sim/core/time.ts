@@ -13,11 +13,11 @@ export function hourOf(tick: number): number {
 }
 
 /**
- * True between two days: at a day's first tick, before that day's step runs.
- * Game start (tick 0) counts as already open, so day 1 never gets same-day stock.
+ * True while the shop is closed: at a day's first tick, before that day's step runs. That is
+ * the night between two days, and at game start the preparation before day 1 opens.
  */
 export function isClosed(tick: number): boolean {
-  return tick > 0 && tick % TICKS_PER_DAY === 0;
+  return tick % TICKS_PER_DAY === 0;
 }
 
 /** 0 = Monday ... 6 = Sunday; day 1 is a Monday. */

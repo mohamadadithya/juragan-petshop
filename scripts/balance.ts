@@ -22,8 +22,9 @@ function median(values: number[]): number {
 }
 
 const medianOf = (runs: GameRun[], metric: (run: GameRun) => number) => median(runs.map(metric));
-const firstProfitDay = (run: GameRun) =>
-  run.reports.find((report) => report.netProfit > 0)?.day ?? NEVER;
+/** First day the cash is back at the starting capital, after paying for the first stock. */
+const paybackDay = (run: GameRun) =>
+  run.reports.find((report) => report.money >= run.state.startingCapital)?.day ?? NEVER;
 const bankruptDay = (run: GameRun) => run.bankruptDay ?? NEVER;
 const finalMoney = (run: GameRun) => run.state.money;
 const angryPercent = (run: GameRun) => leftAngryShare(run.reports) * 100;
@@ -35,7 +36,7 @@ const runs = {
   cheap: runAllSeeds(bots.cheap),
 };
 
-const fairProfitDay = medianOf(runs.fair, firstProfitDay);
+const fairPaybackDay = medianOf(runs.fair, paybackDay);
 const fairBankruptRuns = runs.fair.filter((run) => run.bankruptDay !== null).length;
 const passiveBankruptDay = medianOf(runs.passive, bankruptDay);
 const greedyBankruptDay = medianOf(runs.greedy, bankruptDay);
@@ -46,11 +47,11 @@ const cheapMoney = medianOf(runs.cheap, finalMoney);
 
 const checks = [
   {
-    kpi: 'First day with net profit > 0',
+    kpi: 'Cash back to starting capital',
     bot: 'fair',
-    target: 'day 2-5',
-    value: fairProfitDay,
-    pass: fairProfitDay >= 2 && fairProfitDay <= 5,
+    target: 'day 5-10',
+    value: fairPaybackDay,
+    pass: fairPaybackDay >= 5 && fairPaybackDay <= 10,
   },
   {
     kpi: `Seeds bankrupt within ${DAYS} days`,

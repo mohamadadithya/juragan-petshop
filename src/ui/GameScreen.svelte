@@ -1,6 +1,7 @@
 <script lang="ts">
   import { game } from '../bridge/game.svelte';
   import BankruptDialog from './BankruptDialog.svelte';
+  import ClosedShopCard from './ClosedShopCard.svelte';
   import DayReportCard from './DayReportCard.svelte';
   import Hud from './Hud.svelte';
   import SaveDialog from './SaveDialog.svelte';
@@ -80,6 +81,10 @@
     {#if game.report}
       <div class="report-layer">
         <DayReportCard report={game.report} />
+      </div>
+    {:else if game.closed}
+      <div class="report-layer">
+        <ClosedShopCard {snapshot} />
       </div>
     {/if}
   </div>

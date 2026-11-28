@@ -179,3 +179,17 @@ Arahkan kursor ke seseorang untuk melihat nama dan apa yang sedang ia lakukan.
   - Dua rak untuk satu produk akan saling menimpa. Peta kini menolaknya, karena stok dihitung per produk.
   - Arah hadap pemilik diatur di dua tempat. Kini hanya di sim.
   - Warna produk ditulis berulang. Kini satu tabel.
+
+## Persiapan hari pertama (2026-11-28)
+
+- **Permainan kini dimulai dengan toko tutup.** Pemain memesan stok dan mengatur harga, lalu menekan "Buka toko hari 1".
+  - Pesanan yang dibuat saat persiapan sudah ada di rak saat toko buka. Ini aturan yang sama dengan pesanan malam: awal permainan sekarang dihitung sebagai "toko tutup".
+  - Sebelumnya hari 1 selalu dimulai dengan rak kosong: pembeli bingung dan reputasi turun sekitar 6.
+- **Pita balancing:** "laba pertama Wajar di hari 2–5" tidak bermakna lagi, karena Wajar kini untung di hari 1 di semua seed (Rp 251–557 ribu). Penggantinya, yang disetujui: "saldo kas kembali ke modal awal di hari 5–10". Hasilnya hari 6–8, median 7.
+- **Serakah:** kini bangkrut di median hari 25 (pita `< 30` tetap memakai median, sesuai keputusan). Ada 8 dari 20 seed yang baru bangkrut di hari 32–45.
+- Code review PR #7 menemukan 5 masalah. Semuanya valid dan sudah diperbaiki:
+  - **Kartu persiapan masih tampil sesaat setelah toko dibuka.** Kini bridge memegang kecepatan, jadi toko langsung tampak buka.
+  - **Save lama di tick 0 menjanjikan stok tiba saat buka, padahal pesanannya tiba hari 2.** Migrasi save versi 3 memperbaikinya.
+  - **Aturan "toko tutup" diduplikasi di bridge.** Kini snapshot membawa `phase` (`preparing`, `open`, `night`) yang dihitung sim.
+  - **Bug lama:** save malam yang dimuat tampil seolah toko buka, tanpa cara membukanya. Kini muncul kartu "Toko tutup" dengan tombol "Buka toko hari N"; ada test e2e-nya.
+  - **Test pengiriman** kini memeriksa isi rak.

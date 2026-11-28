@@ -114,7 +114,9 @@ class GameStore {
         counters.uiUpdates += 1;
         this.snapshot = message.snapshot;
         this.#renderer?.setShelfStock(shelfStockOf(message.snapshot));
-        this.speed = message.speed;
+        // The bridge owns the speed: snapshots already in flight must not undo a click.
+        // The worker only changes it itself when the shop closes (DAY_REPORT, below).
+        if (this.#starting) this.speed = message.speed;
         this.violations = [];
         this.screen = 'game';
         this.#starting = false;
@@ -124,6 +126,7 @@ class GameStore {
         return;
       case 'DAY_REPORT':
         this.report = message.report;
+        this.speed = 0;
         this.#send({ type: 'REQUEST_SAVE', slot: 'autosave' });
         return;
       case 'SAVE_DATA':
@@ -251,11 +254,22 @@ class GameStore {
 
   setSpeed = (speed: Speed) => {
     if (speed > 0) this.playSpeed = speed as PlaySpeed;
+    // Shown at once; the worker confirms it with the next snapshot.
+    this.speed = speed;
     this.#send({ type: 'SET_SPEED', speed });
   };
 
-  /** Closes the daily report and opens the shop for the next day (PLAN section 6). */
-  openNextDay = () => {
+  /**
+   * The shop is closed (preparing for day 1, or the night between days) and the player has
+   * not opened it yet. Orders placed now are on the shelves at opening (PLAN section 6).
+   * The phase comes from the sim; the speed is updated here at once when the player opens.
+   */
+  get closed(): boolean {
+    return this.snapshot !== null && this.snapshot.phase !== 'open' && this.speed === 0;
+  }
+
+  /** Closes the daily report (if any) and opens the shop at the chosen speed (PLAN section 6). */
+  openShop = () => {
     this.report = null;
     this.setSpeed(this.playSpeed);
   };
