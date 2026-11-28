@@ -1,11 +1,23 @@
-import type { SaveFile, SaveListing } from '../worker/protocol';
+import { SCHEMA_VERSION, type SaveFile, type SaveListing } from '../worker/protocol';
 
-/** Enough of a save file for the editor to show it; the game checks the rest when loading. */
-export function isEditableSave(value: unknown): value is SaveFile {
-  if (typeof value !== 'object' || value === null) return false;
-  const file = value as Partial<Record<keyof SaveFile, unknown>>;
-  const isObject = (item: unknown) => typeof item === 'object' && item !== null;
-  return Number.isInteger(file.schemaVersion) && isObject(file.state) && isObject(file.summary);
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null;
+
+/** Why the editor cannot work with `value`, or null when it can. The game checks the rest of
+ *  the file's shape when loading it. */
+export function saveProblem(value: unknown): string | null {
+  if (!isObject(value) || !Number.isInteger(value.schemaVersion)) {
+    return 'Not a save file: it needs a schemaVersion.';
+  }
+  if (Number(value.schemaVersion) > SCHEMA_VERSION) {
+    return `Schema ${String(value.schemaVersion)} is newer than this game (${SCHEMA_VERSION}).`;
+  }
+  const { state, summary } = value;
+  if (!isObject(state) || !isObject(summary)) return 'Not a save file: it needs state and summary.';
+  if (!Array.isArray(state.ledger) || !Array.isArray(state.people)) {
+    return 'Not a save file: state needs ledger and people lists.';
+  }
+  return null;
 }
 
 /**

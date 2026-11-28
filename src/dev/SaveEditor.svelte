@@ -1,8 +1,14 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { listSaves, readSave, writeSave, type SlotListing } from '../persistence/saves';
-  import { SAVE_SLOTS, SCHEMA_VERSION, type SaveFile, type SaveSlot } from '../worker/protocol';
-  import { isEditableSave, syncDerivedFields } from './saveEdits';
+  import {
+    SAVE_SLOTS,
+    SCHEMA_VERSION,
+    type SaveFile,
+    type SaveListing,
+    type SaveSlot,
+  } from '../worker/protocol';
+  import { saveProblem, syncDerivedFields } from './saveEdits';
 
   // Dev-only save editor (opened with ?dev=save-editor): edit any slot's raw save file. The game
   // migrates old files when loading but checks only their shape, not the invariants.
@@ -28,12 +34,22 @@
   function parse(text: string): SaveFile | null {
     try {
       const value: unknown = JSON.parse(text);
-      if (isEditableSave(value)) return value;
-      message = 'Not a save file: it needs schemaVersion, state and summary.';
+      const problem = saveProblem(value);
+      if (!problem) return value as SaveFile;
+      message = problem;
     } catch (error) {
       message = `Invalid JSON: ${(error as Error).message}`;
     }
     return null;
+  }
+
+  /** Runs `task`, showing its error instead of failing silently. */
+  async function reporting(task: () => Promise<void> | void): Promise<void> {
+    try {
+      await task();
+    } catch (error) {
+      message = `Failed: ${(error as Error).message}`;
+    }
   }
 
   function open(text: string, from: string): void {
@@ -60,38 +76,58 @@
     return true;
   }
 
-  async function load(): Promise<void> {
-    const text = await readSave(sourceSlot);
-    if (text) open(text, sourceSlot);
-    else message = `${sourceSlot} is empty.`;
-  }
+  const load = () =>
+    reporting(async () => {
+      const text = await readSave(sourceSlot);
+      if (text) open(text, sourceSlot);
+      else message = `${sourceSlot} is empty.`;
+    });
 
-  /** A quick edit from a number input; an empty or unchanged field leaves the file alone. */
-  function quickEdit(event: Event, edit: (file: SaveFile, value: number) => number): void {
+  /**
+   * A quick edit from a number input. An empty field, or JSON edits that cannot be applied, leave
+   * the file alone; either way the input then shows the value `stored` reads from the file.
+   */
+  function quickEdit(
+    event: Event,
+    edit: (file: SaveFile, value: number) => void,
+    stored: (file: SaveFile) => number | undefined,
+  ): void {
     const input = event.currentTarget as HTMLInputElement;
-    if (!file || !applyJson()) return;
-    if (input.value !== '') {
-      const stored = edit(file, Math.max(0, Math.round(Number(input.value))));
+    if (file && applyJson() && input.value !== '') {
+      edit(file, Math.max(0, Math.round(Number(input.value))));
       showJson();
-      input.value = String(stored);
     }
+    input.value = String((file && stored(file)) ?? '');
   }
 
-  async function save(): Promise<void> {
-    if (!file || !applyJson()) return;
+  const stockOf = (file: SaveFile, productId: string) =>
+    file.state.inventory.find((stock) => stock.productId === productId);
+
+  /** The file as it will be stored: unapplied JSON taken in, derived fields synced. */
+  function finished(): { ready: SaveFile; listing: SaveListing } | null {
+    if (!file || !applyJson()) return null;
     const listing = syncDerivedFields(file, Date.now());
     showJson();
-    await writeSave(targetSlot, JSON.stringify($state.snapshot(file)), listing);
-    await refreshSlots();
-    message = `Saved to ${targetSlot}. Load it from the main menu.`;
+    return { ready: $state.snapshot(file) as SaveFile, listing };
   }
 
+  const save = () =>
+    reporting(async () => {
+      const result = finished();
+      if (!result) return;
+      await writeSave(targetSlot, JSON.stringify(result.ready), result.listing);
+      await refreshSlots();
+      message = `Saved to ${targetSlot}. Load it from the main menu.`;
+    });
+
   function exportFile(): void {
-    if (!file || !applyJson()) return;
-    const blob = new Blob([JSON.stringify($state.snapshot(file))], { type: 'application/json' });
+    const result = finished();
+    if (!result) return;
+    const { ready } = result;
+    const blob = new Blob([JSON.stringify(ready)], { type: 'application/json' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
-    link.download = `juragan-${file.summary.shopName}-day-${file.summary.day}.json`;
+    link.download = `juragan-${ready.summary.shopName}-day-${ready.summary.day}.json`;
     link.click();
     // Some browsers read the blob after click() returns.
     setTimeout(() => URL.revokeObjectURL(link.href));
@@ -101,7 +137,7 @@
     const input = event.currentTarget as HTMLInputElement;
     const picked = input.files?.[0];
     input.value = '';
-    if (picked) open(await picked.text(), picked.name);
+    if (picked) await reporting(async () => open(await picked.text(), picked.name));
   }
 </script>
 
@@ -146,7 +182,12 @@
           <input
             type="number"
             value={file.state.money}
-            onchange={(event) => quickEdit(event, (edited, value) => (edited.state.money = value))}
+            onchange={(event) =>
+              quickEdit(
+                event,
+                (edited, value) => (edited.state.money = value),
+                (edited) => edited.state.money,
+              )}
           />
         </label>
         <label>
@@ -157,7 +198,11 @@
             max="100"
             value={file.state.reputation}
             onchange={(event) =>
-              quickEdit(event, (edited, value) => (edited.state.reputation = Math.min(100, value)))}
+              quickEdit(
+                event,
+                (edited, value) => (edited.state.reputation = Math.min(100, value)),
+                (edited) => edited.state.reputation,
+              )}
           />
         </label>
         <label>
@@ -166,7 +211,11 @@
             type="number"
             value={file.state.cumulativeRevenue}
             onchange={(event) =>
-              quickEdit(event, (edited, value) => (edited.state.cumulativeRevenue = value))}
+              quickEdit(
+                event,
+                (edited, value) => (edited.state.cumulativeRevenue = value),
+                (edited) => edited.state.cumulativeRevenue,
+              )}
           />
         </label>
       </section>
@@ -176,7 +225,7 @@
           <tr><th>Product</th><th>Price</th><th>Shelf</th><th>Warehouse</th></tr>
         </thead>
         <tbody>
-          {#each file.state.inventory as stock, index (stock.productId)}
+          {#each file.state.inventory as stock (stock.productId)}
             <tr>
               <td>{stock.productId}</td>
               {#each ['price', 'shelf', 'warehouse'] as const as field (field)}
@@ -187,11 +236,14 @@
                     value={stock[field]}
                     aria-label={`${stock.productId} ${field}`}
                     onchange={(event) =>
-                      quickEdit(event, (edited, value) => {
-                        const target = edited.state.inventory[index];
-                        if (target) target[field] = value;
-                        return target?.[field] ?? value;
-                      })}
+                      quickEdit(
+                        event,
+                        (edited, value) => {
+                          const target = stockOf(edited, stock.productId);
+                          if (target) target[field] = value;
+                        },
+                        (edited) => stockOf(edited, stock.productId)?.[field],
+                      )}
                   />
                 </td>
               {/each}

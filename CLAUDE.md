@@ -29,7 +29,7 @@ Web management game. Full spec: `docs/PLAN.md` — read it before starting any p
 - `worker` may import `sim` and `protocol`.
 - `bridge`, `render`, `ui`, `persistence`, `dev`, `i18n` import only `protocol` and `import type` from `sim` (sim runs in the worker).
 - `ui` and `render` never import each other; they talk through `bridge`.
-- `dev` loads only in dev builds (`import.meta.env.DEV`).
+- `dev` loads only in dev builds (`import.meta.env.DEV`). Like `bridge`, it may use `persistence` (the save editor at `?dev=save-editor`). The editor changes money by moving `startingCapital` instead of writing a ledger entry: a dev-only exception to the ledger rule, since it is not play.
 
 ## Scripts
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createGame } from '@/sim';
-import { isEditableSave, syncDerivedFields } from '@/dev/saveEdits';
+import { saveProblem, syncDerivedFields } from '@/dev/saveEdits';
+import { SCHEMA_VERSION } from '@/worker/protocol';
 import { decodeSave, encodeSave } from '@/worker/saveFile';
 
 const saveFile = () =>
@@ -20,18 +21,18 @@ describe('syncDerivedFields', () => {
   });
 });
 
-describe('isEditableSave', () => {
-  it('accepts a save file and rejects other JSON', () => {
-    expect(isEditableSave(saveFile())).toBe(true);
-    for (const value of [
+describe('saveProblem', () => {
+  it('accepts a save file and explains what is wrong with other JSON', () => {
+    expect(saveProblem(saveFile())).toBeNull();
+    const broken = [
       null,
       {},
-      { schemaVersion: 7 },
       [],
       'x',
-      { schemaVersion: 7, state: {} },
-    ]) {
-      expect(isEditableSave(value)).toBe(false);
-    }
+      { schemaVersion: SCHEMA_VERSION },
+      { schemaVersion: SCHEMA_VERSION, state: {}, summary: {} },
+      { ...saveFile(), schemaVersion: SCHEMA_VERSION + 1 },
+    ];
+    for (const value of broken) expect(saveProblem(value)).toEqual(expect.any(String));
   });
 });
