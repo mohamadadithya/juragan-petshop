@@ -18,6 +18,7 @@ import {
   tileAt,
   tileCentre,
 } from './iso';
+import { floatingTextStart } from './floating';
 import { createPlayback } from './playback';
 import { createScenery, drawGround, GOODS_SLOTS, setStockLabel, type Scenery } from './scenery';
 import { createAgentTextures, type AgentTextures, type BodyView } from './textures';
@@ -43,9 +44,6 @@ const FLOATING_TEXT = {
   risePx: 26,
   /** Starts above the emote bubble. */
   startAbove: EMOTE_HEIGHT + 30,
-  /** A new text near one still rising starts this far above it, so they do not overlap. */
-  stackGap: 16,
-  stackWidth: 48,
 };
 const INCOME_STYLE = {
   fontSize: 13,
@@ -521,11 +519,8 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
       label.alpha = 1;
       label.visible = true;
       const { x } = sprite.body.position;
-      let y = sprite.body.y - FLOATING_TEXT.startAbove;
-      for (const item of floating) {
-        if (Math.abs(item.x - x) > FLOATING_TEXT.stackWidth) continue;
-        y = Math.min(y, item.label.y - FLOATING_TEXT.stackGap);
-      }
+      const rising = floating.map((item) => ({ x: item.x, y: item.label.y }));
+      const y = floatingTextStart(rising, { x, y: sprite.body.y - FLOATING_TEXT.startAbove });
       // Placed at once: the next text may stack on it before the next frame is drawn.
       label.position.set(x, y);
       floating.push({ label, startedAt: performance.now(), x, y });

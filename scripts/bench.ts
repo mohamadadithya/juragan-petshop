@@ -34,8 +34,10 @@ const WARM_UP_TICKS = 300;
 const state = createGame({ seed, ownerName: 'Bench', shopName: 'Toko Bench' });
 while (employeesOf(state).length < staff) {
   const candidate = hireableCandidateForTools(state);
-  if (!candidate) throw new Error(`Only ${employeesOf(state).length} staff can be hired`);
-  applyCommands(state, [{ type: 'HIRE_STAFF', candidateId: candidate.id }]);
+  const rejected = candidate
+    ? applyCommands(state, [{ type: 'HIRE_STAFF', candidateId: candidate.id }]).length > 0
+    : true;
+  if (rejected) throw new Error(`Only ${employeesOf(state).length} staff can be hired`);
 }
 const durations: number[] = [];
 

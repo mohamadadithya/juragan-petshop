@@ -17,6 +17,7 @@ export { tileKinds, type TileKind } from './world/layout';
 export { hashState } from './core/hash';
 export {
   createUiSnapshot,
+  type CandidateSnapshot,
   type NextStageSnapshot,
   type ProductSnapshot,
   type ShopPhase,

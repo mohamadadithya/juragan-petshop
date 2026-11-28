@@ -1,21 +1,13 @@
 <script lang="ts">
   import { game } from '../bridge/game.svelte';
   import { id } from '../i18n/id';
-  import type { Candidate } from '../sim';
+  import type { CandidateSnapshot } from '../sim';
   import { formatRupiah } from './format';
 
-  let {
-    candidate,
-    full,
-    freeCashierDesks,
-  }: { candidate: Candidate; full: boolean; freeCashierDesks: number } = $props();
+  let { candidate }: { candidate: CandidateSnapshot } = $props();
 
-  /** Why this candidate cannot be hired now, or null; the sim checks the same rule. */
-  const blocked = $derived.by(() => {
-    if (full) return id.staff.full;
-    if (candidate.role === 'cashier' && freeCashierDesks === 0) return id.staff.noFreeDesk;
-    return null;
-  });
+  // The sim tells why a hire would be rejected, so the button follows the same rule.
+  const blocked = $derived(candidate.hireRejection ? id.rejections[candidate.hireRejection] : null);
 </script>
 
 <li class="row" data-testid={`candidate-${candidate.id}`}>

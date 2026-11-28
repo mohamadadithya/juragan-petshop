@@ -181,6 +181,8 @@ export function createSimLoop({ post, now, wallClock, devTools }: SimLoopOptions
       const candidate = hireableCandidateForTools(game);
       if (!candidate) return;
       apply(game, { type: 'HIRE_STAFF', candidateId: candidate.id });
+      // A hire the sim still rejected leaves the candidate on the list: stop instead of looping.
+      if (game.candidates.includes(candidate)) return;
     }
   }
 

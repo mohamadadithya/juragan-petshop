@@ -43,8 +43,9 @@ describe('createUiSnapshot', () => {
       maxPrice: 250_000,
       maxOrderPacks: 13,
     });
-    expect(snapshot.candidates).toEqual(state.candidates);
-    expect(snapshot.candidates).not.toBe(state.candidates);
+    expect(snapshot.candidates).toEqual(
+      state.candidates.map((candidate) => ({ ...candidate, hireRejection: null })),
+    );
     expect(snapshot).not.toHaveProperty('ledger');
   });
 

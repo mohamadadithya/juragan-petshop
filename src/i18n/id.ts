@@ -164,8 +164,6 @@ export const id = {
     candidatesHint: 'Daftar pelamar diganti setiap malam. Gaji dipotong setiap akhir hari.',
     noCandidates: 'Tidak ada pelamar lagi hari ini.',
     hire: 'Rekrut',
-    full: 'Karyawan sudah penuh',
-    noFreeDesk: 'Semua meja kasir sudah ada kasirnya',
   },
 
   today: {

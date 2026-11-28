@@ -318,3 +318,9 @@ Fase 5 dikirim dalam 7 PR berurutan (disetujui). Ini PR pertama.
 - **Satu meja kasir untuk satu kasir** (permintaan pemilik proyek). Sebelumnya kasir ekstra bisa direkrut untuk menggantikan yang istirahat, sehingga dua kasir berdiri di meja yang sama.
   - Kini rekrut kasir ditolak (`NO_FREE_REGISTER`) bila semua meja selain meja pemilik sudah ada kasirnya, dan tombol Rekrut di UI ikut nonaktif.
   - Alat dev dan bench yang merekrut 10 karyawan kini mengisi 1 kasir dan sisanya petugas stok.
+- Code review PR #11 (`/code-review high`) menemukan 8 masalah. Semuanya valid dan sudah diperbaiki:
+  - **Teks pemasukan bisa melompat ke atas kepala pembeli lain di kolom layar yang sama.** Kini teks hanya ditumpuk di atas teks yang benar-benar dekat, dan paling tinggi 3 susun. Logikanya ada di `render/floating.ts`, dengan test.
+  - **Setiap kasir kini punya meja sendiri saat menunggu**, tidak lagi semua menuju meja ke-2. Ini bug lama yang baru akan muncul di peta dengan 3 meja atau lebih.
+  - **Aturan rekrut tidak lagi disalin di UI.** Snapshot membawa alasan penolakan per pelamar, dan tombol memakai teks penolakan yang sama.
+  - **Loop rekrut di alat dev dan bench** berhenti bila sim tetap menolak, tidak lagi berputar tanpa henti.
+  - Catatan: save lama yang sudah punya lebih dari satu kasir tetap menyimpannya sampai pemain memecat salah satunya. Kasir ekstra itu berbagi meja.

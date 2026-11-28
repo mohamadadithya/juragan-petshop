@@ -109,12 +109,15 @@ describe('HIRE_STAFF and FIRE_STAFF', () => {
     expect(
       rejectionOf(state, { type: 'HIRE_STAFF', candidateId: cashier?.id ?? '' }),
     ).toMatchObject({ reason: 'NO_FREE_REGISTER' });
-    expect(createUiSnapshot(state).freeCashierDesks).toBe(0);
+    const cashierRejection = () =>
+      createUiSnapshot(state).candidates.find((candidate) => candidate.role === 'cashier')
+        ?.hireRejection;
+    expect(cashierRejection()).toBe('NO_FREE_REGISTER');
     // A stocker can still be hired, and firing a cashier frees the desk again.
     hire(state, 'stocker');
     const [employed] = employeesOf(state).filter((employee) => employee.role === 'cashier');
     applyCommands(state, [{ type: 'FIRE_STAFF', personId: employed?.id ?? '' }]);
-    expect(createUiSnapshot(state).freeCashierDesks).toBe(1);
+    expect(cashierRejection()).toBeNull();
     hire(state, 'cashier');
   });
 

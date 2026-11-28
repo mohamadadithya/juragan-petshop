@@ -213,10 +213,14 @@ function work(state: GameState, employee: Employee): void {
   else restock(state, employee, job.target);
 }
 
-/** Where an idle employee waits: stockers in the warehouse, cashiers at the second register. */
+/** Where an idle employee waits: stockers in the warehouse, each cashier at a desk of their own
+ *  (the desks after the owner's, in hiring order). */
 function postOf(state: GameState, employee: Employee): number {
   if (employee.role === 'stocker') return state.layout.warehouse;
-  return state.layout.registers[OWNER_REGISTER + 1]?.cashier ?? currentTile(employee);
+  const desks = state.layout.registers.slice(OWNER_REGISTER + 1);
+  const cashiers = employeesOf(state).filter((item) => item.role === 'cashier');
+  const desk = desks[cashiers.indexOf(employee) % Math.max(1, desks.length)];
+  return desk?.cashier ?? currentTile(employee);
 }
 
 function returnToPost(state: GameState, employee: Employee): void {
@@ -290,7 +294,8 @@ export function hireRejection(state: GameState, candidate: Candidate): Rejection
  */
 export function hireableCandidateForTools(state: GameState): Candidate | null {
   const hireable = () => state.candidates.find((item) => hireRejection(state, item) === null);
-  if (hireable()) return hireable() ?? null;
+  const found = hireable();
+  if (found) return found;
   drawCandidates(state);
   return hireable() ?? null;
 }

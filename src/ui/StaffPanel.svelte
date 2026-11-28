@@ -7,7 +7,6 @@
   let { snapshot }: { snapshot: UiSnapshot } = $props();
 
   const ROLES = Object.keys(id.staff.roles) as StaffRole[];
-  const full = $derived(snapshot.staff.length >= snapshot.maxStaff);
 </script>
 
 <section class="card" data-testid="staff-panel">
@@ -43,7 +42,7 @@
       <p class="muted hint">{id.staff.roleHints[role]}</p>
       <ul>
         {#each candidates as candidate (candidate.id)}
-          <CandidateRow {candidate} {full} freeCashierDesks={snapshot.freeCashierDesks} />
+          <CandidateRow {candidate} />
         {/each}
       </ul>
     {/if}
