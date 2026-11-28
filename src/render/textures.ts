@@ -1,5 +1,5 @@
 import { Graphics, Text, type Renderer, type Texture } from 'pixi.js';
-import type { ProductId, RenderAgent, StaffRole } from '../sim';
+import type { Gender, ProductId, RenderAgent, StaffRole } from '../sim';
 import { INK } from './iso';
 
 // Characters and products drawn in code (isometric style): every texture has its feet or base
@@ -46,9 +46,9 @@ export interface Outfit {
 }
 
 export interface AgentTextures {
-  customers: Outfit[];
-  owner: Outfit;
-  staff: Record<StaffRole, Outfit>;
+  customers: Record<Gender, Outfit[]>;
+  owner: Record<Gender, Outfit>;
+  staff: Record<StaffRole, Record<Gender, Outfit>>;
   emote: Record<VisibleEmote, Texture>;
   products: Record<ProductId, Texture>;
 }
@@ -107,12 +107,13 @@ function person(
   renderer: Renderer,
   resolution: number,
   shirt: number,
-  view: { side: BodyView; expression: Expression },
+  view: { side: BodyView; expression: Expression; gender: Gender },
   apron?: number,
 ): Texture {
-  const figure = new Graphics()
-    .ellipse(0, 0, 10, 4.5)
-    .fill({ color: 0x000000, alpha: 0.18 })
+  const figure = new Graphics().ellipse(0, 0, 10, 4.5).fill({ color: 0x000000, alpha: 0.18 });
+  // Long hair falls behind the shoulders, so it is drawn before the shirt.
+  if (view.gender === 'female') figure.roundRect(-8.2, -39, 16.4, 19, 6).fill(HAIR);
+  figure
     .roundRect(-5, -11, 4, 11, 2)
     .fill(PANTS)
     .roundRect(1, -11, 4, 11, 2)
@@ -129,6 +130,14 @@ function person(
     arcPath(figure, { x: 0, y: -35.8 }, 7.2, Math.PI, 2 * Math.PI)
       .closePath()
       .fill(HAIR);
+    // Locks on both sides of the face; the face itself stays clear for the expressions.
+    if (view.gender === 'female') {
+      figure
+        .roundRect(-8, -36.5, 2.6, 9, 1.3)
+        .fill(HAIR)
+        .roundRect(5.4, -36.5, 2.6, 9, 1.3)
+        .fill(HAIR);
+    }
     drawFace(figure, view.expression);
   }
   const texture = renderer.generateTexture({ target: figure, resolution });
@@ -281,22 +290,33 @@ function productTexture(renderer: Renderer, resolution: number, productId: Produ
 
 /** All textures, rendered at `resolution` so they stay sharp when zoomed in. */
 export function createAgentTextures(renderer: Renderer, resolution: number): AgentTextures {
-  const outfit = (shirt: number, apron?: number): Outfit => ({
+  const outfit = (shirt: number, gender: Gender, apron?: number): Outfit => ({
     front: Object.fromEntries(
       EXPRESSIONS.map((expression) => [
         expression,
-        person(renderer, resolution, shirt, { side: 'front', expression }, apron),
+        person(renderer, resolution, shirt, { side: 'front', expression, gender }, apron),
       ]),
     ) as Record<Expression, Texture>,
-    back: person(renderer, resolution, shirt, { side: 'back', expression: 'none' }, apron),
+    back: person(renderer, resolution, shirt, { side: 'back', expression: 'none', gender }, apron),
+  });
+  const perGender = (make: (gender: Gender) => Outfit): Record<Gender, Outfit> => ({
+    female: make('female'),
+    male: make('male'),
   });
   const productIds = Object.keys(PRODUCT_ART) as ProductId[];
   return {
-    customers: SHIRTS.map((shirt) => outfit(shirt)),
-    owner: outfit(OWNER_SHIRT, OWNER_APRON),
+    customers: {
+      female: SHIRTS.map((shirt) => outfit(shirt, 'female')),
+      male: SHIRTS.map((shirt) => outfit(shirt, 'male')),
+    },
+    owner: perGender((gender) => outfit(OWNER_SHIRT, gender, OWNER_APRON)),
     staff: {
-      cashier: outfit(STAFF_UNIFORMS.cashier.shirt, STAFF_UNIFORMS.cashier.apron),
-      stocker: outfit(STAFF_UNIFORMS.stocker.shirt, STAFF_UNIFORMS.stocker.apron),
+      cashier: perGender((gender) =>
+        outfit(STAFF_UNIFORMS.cashier.shirt, gender, STAFF_UNIFORMS.cashier.apron),
+      ),
+      stocker: perGender((gender) =>
+        outfit(STAFF_UNIFORMS.stocker.shirt, gender, STAFF_UNIFORMS.stocker.apron),
+      ),
     },
     emote: {
       happy: emoteTexture(renderer, resolution, 'happy'),

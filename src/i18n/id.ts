@@ -1,4 +1,5 @@
 import type {
+  Gender,
   NameField,
   ProductId,
   RejectionReason,
@@ -37,6 +38,10 @@ export const id = {
     string
   >,
   nameRule: (field: string, min: number, max: number) => `${field} harus ${min}–${max} karakter.`,
+  ownerGender: {
+    label: 'Pemilik',
+    options: { male: 'Bapak', female: 'Ibu' } satisfies Record<Gender, string>,
+  },
 
   slots: {
     autosave: 'Simpan otomatis',

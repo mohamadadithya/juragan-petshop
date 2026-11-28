@@ -11,7 +11,7 @@ it('starts a game in the worker and answers with a UI snapshot', async () => {
   );
   worker.send({
     type: 'INIT',
-    game: { kind: 'new', seed: 1, ownerName: 'Budi', shopName: 'Toko Budi' },
+    game: { kind: 'new', seed: 1, ownerName: 'Budi', shopName: 'Toko Budi', ownerGender: 'male' },
   });
   await expect(firstSnapshot).resolves.toMatchObject({
     type: 'UI_SNAPSHOT',

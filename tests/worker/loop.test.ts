@@ -14,7 +14,7 @@ const FRAME_MS = 16;
 const DAY_AT_4X_MS = (TICKS_PER_DAY * TICK_MS_AT_1X) / 4 + 2_000;
 const NEW_GAME: MainToWorkerMessage = {
   type: 'INIT',
-  game: { kind: 'new', seed: 1, ownerName: 'Budi', shopName: 'Toko Budi' },
+  game: { kind: 'new', seed: 1, ownerName: 'Budi', shopName: 'Toko Budi', ownerGender: 'male' },
 };
 
 function setup({ devTools = false } = {}) {
@@ -82,7 +82,10 @@ describe('sim loop', () => {
 
   it('rejects invalid names without starting a game', () => {
     const world = setup();
-    world.send({ type: 'INIT', game: { kind: 'new', seed: 1, ownerName: 'B', shopName: 'Toko' } });
+    world.send({
+      type: 'INIT',
+      game: { kind: 'new', seed: 1, ownerName: 'B', shopName: 'Toko', ownerGender: 'male' },
+    });
     expect(world.sent).toEqual([
       { type: 'INIT_REJECTED', violations: [{ field: 'ownerName', min: 2, max: 24 }] },
     ]);

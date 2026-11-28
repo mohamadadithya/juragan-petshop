@@ -17,10 +17,14 @@ export interface Walker {
 
 export type StaffRole = 'cashier' | 'stocker';
 
+/** Picks the salutation (Pak or Bu) and the sprite. */
+export type Gender = 'female' | 'male';
+
 /** Someone on the hiring list; hiring keeps the id, so a candidate becomes that Person. */
 export interface Candidate {
   id: string;
   name: string;
+  gender: Gender;
   role: StaffRole;
   /** Integer Rupiah, paid at the end of every day worked. */
   dailyWage: number;
@@ -33,6 +37,8 @@ export type StaffState = 'IDLE' | 'MOVING' | 'WORKING' | 'BREAK';
 export interface Owner {
   id: string;
   name: string;
+  /** Chosen on the new game screen. */
+  gender: Gender;
   role: 'owner';
   hiredOnDay: number;
 }

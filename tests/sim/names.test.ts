@@ -1,17 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { FIRST_NAMES, LAST_NAMES, staffName } from '@/sim/content/names';
+import {
+  customerIdentity,
+  customerName,
+  FIRST_NAMES,
+  LAST_NAMES,
+  staffName,
+} from '@/sim/content/names';
 import { createRng } from '@/sim/core/rng';
 
-const firstNames: readonly string[] = [...FIRST_NAMES.female, ...FIRST_NAMES.male];
 const nobodyTaken = () => false;
 
 describe('staffName', () => {
-  it('draws "First Last" from the Indonesian name lists', () => {
-    const name = staffName(createRng(1, 3), nobodyTaken);
-    const [first, last, ...rest] = name.split(' ');
-    expect(rest).toEqual([]);
-    expect(firstNames).toContain(first);
-    expect(LAST_NAMES).toContain(last);
+  it('pairs a first and a last name of the same gender', () => {
+    const rng = createRng(1, 3);
+    for (let i = 0; i < 300; i++) {
+      const { name, gender } = staffName(rng, nobodyTaken);
+      const [first, last, ...rest] = name.split(' ');
+      expect(rest).toEqual([]);
+      expect(FIRST_NAMES[gender]).toContain(first);
+      expect(LAST_NAMES[gender]).toContain(last);
+    }
   });
 
   it('gives the same names for the same seed', () => {
@@ -24,9 +32,8 @@ describe('staffName', () => {
   });
 
   it('draws again when a name is taken', () => {
-    const rng = createRng(1, 3);
-    const first = staffName(createRng(1, 3), nobodyTaken);
-    const second = staffName(rng, (name) => name === first);
+    const first = staffName(createRng(1, 3), nobodyTaken).name;
+    const second = staffName(createRng(1, 3), (name) => name === first).name;
     expect(second).not.toBe(first);
   });
 
@@ -37,14 +44,36 @@ describe('staffName', () => {
       drawn.push(name);
       return true;
     };
-    const name = staffName(createRng(1, 3), taken);
+    const { name } = staffName(createRng(1, 3), taken);
     expect(drawn).toHaveLength(10);
     expect(name).toBe(`${drawn.at(-1)} B.`);
   });
 
   it('always fits the 24-character name rule, even with an initial', () => {
-    const longest = Math.max(...firstNames.map((name) => name.length));
-    const longestLast = Math.max(...LAST_NAMES.map((name) => name.length));
-    expect(longest + 1 + longestLast + ' X.'.length).toBeLessThanOrEqual(24);
+    for (const gender of ['female', 'male'] as const) {
+      const longest = Math.max(...FIRST_NAMES[gender].map((name) => name.length));
+      const longestLast = Math.max(...LAST_NAMES[gender].map((name) => name.length));
+      expect(longest + 1 + longestLast + ' X.'.length).toBeLessThanOrEqual(24);
+    }
+  });
+});
+
+describe('customer identity', () => {
+  it('is deterministic, and the salutation matches the gender', () => {
+    expect(customerIdentity(42, 7)).toEqual(customerIdentity(42, 7));
+    for (let id = 0; id < 300; id++) {
+      const { name, gender } = customerIdentity(42, id);
+      expect(customerName(42, id)).toBe(name);
+      const [salutation, first] = name.split(' ');
+      expect(FIRST_NAMES[gender]).toContain(first);
+      if (salutation === 'Pak') expect(gender).toBe('male');
+      if (salutation === 'Bu') expect(gender).toBe('female');
+      expect(['Pak', 'Bu', 'Kak']).toContain(salutation);
+    }
+  });
+
+  it('gives both genders', () => {
+    const genders = new Set(Array.from({ length: 50 }, (_, id) => customerIdentity(42, id).gender));
+    expect(genders).toEqual(new Set(['female', 'male']));
   });
 });

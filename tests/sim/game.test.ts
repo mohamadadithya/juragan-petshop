@@ -22,9 +22,27 @@ describe('createGame', () => {
       })),
     );
     expect(state.people).toEqual([
-      { id: 'person-1', name: 'Budi Santoso', role: 'owner', hiredOnDay: 1 },
+      { id: 'person-1', name: 'Budi Santoso', gender: 'male', role: 'owner', hiredOnDay: 1 },
     ]);
     expect(Object.keys(state.rng)).toEqual(['customers', 'events', 'staff', 'people']);
+  });
+
+  it('keeps the owner gender chosen on the new game screen', () => {
+    const state = createGame({
+      seed: 1,
+      ownerName: 'Sari',
+      shopName: 'Toko',
+      ownerGender: 'female',
+    });
+    expect(state.people[0]).toMatchObject({ role: 'owner', gender: 'female' });
+    expect(() =>
+      createGame({
+        seed: 1,
+        ownerName: 'Sari',
+        shopName: 'Toko',
+        ownerGender: 'other' as unknown as 'female',
+      }),
+    ).toThrow(/gender/);
   });
 
   it('trims names', () => {

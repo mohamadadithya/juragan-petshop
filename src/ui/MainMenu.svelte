@@ -2,13 +2,15 @@
   import { onMount } from 'svelte';
   import { game } from '../bridge/game.svelte';
   import { id } from '../i18n/id';
-  import type { NameField } from '../sim';
+  import type { Gender, NameField } from '../sim';
   import { formatRupiah } from './format';
 
   const DEVLOG_URL = 'https://github.com/mohamadadithya/juragan-petshop/blob/main/docs/devlog.md';
   const NAME_FIELDS = Object.keys(id.nameFields) as NameField[];
 
   const names = $state<Record<NameField, string>>({ ownerName: '', shopName: '' });
+  const GENDERS = Object.keys(id.ownerGender.options) as Gender[];
+  let ownerGender = $state<Gender>('male');
 
   const errorFor = (field: NameField) => {
     const violation = game.violations.find((item) => item.field === field);
@@ -22,7 +24,7 @@
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
-    game.startNewGame(names.ownerName, names.shopName);
+    game.startNewGame(names.ownerName, names.shopName, ownerGender);
   }
 </script>
 
@@ -47,6 +49,15 @@
         {#if error}<span class="negative" role="alert">{error}</span>{/if}
       </label>
     {/each}
+    <fieldset class="gender">
+      <legend>{id.ownerGender.label}</legend>
+      {#each GENDERS as gender (gender)}
+        <label class="choice">
+          <input type="radio" name="ownerGender" value={gender} bind:group={ownerGender} />
+          {id.ownerGender.options[gender]}
+        </label>
+      {/each}
+    </fieldset>
     <button class="primary" type="submit">{id.menu.start}</button>
   </form>
 
@@ -80,6 +91,27 @@
 </main>
 
 <style>
+  .gender {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .gender legend {
+    padding: 0;
+    margin-bottom: var(--space-1);
+  }
+
+  .choice {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
   .menu {
     max-width: 480px;
     margin: 0 auto;

@@ -1,4 +1,5 @@
 import { createUiSnapshot, drawCandidates, type GameState } from '../sim';
+import { FIRST_NAMES } from '../sim/content/names';
 import { products } from '../sim/content/products';
 import { STARTING_MAP } from '../sim/content/maps';
 import { parseLayout } from '../sim/world/layout';
@@ -11,6 +12,26 @@ type VersionedSave = { schemaVersion: number; state: Record<string, unknown> } &
   string,
   unknown
 >;
+
+/** Female first names used before schema version 6, to tell the gender of old staff. */
+const LEGACY_FEMALE_FIRST_NAMES = [
+  'Sari',
+  'Dewi',
+  'Rina',
+  'Ayu',
+  'Putri',
+  'Wulan',
+  'Indah',
+  'Lestari',
+  'Maya',
+  'Nur',
+  'Fitri',
+  'Ratna',
+  'Siti',
+  'Tika',
+  'Yuni',
+  'Dian',
+];
 
 /** migrate_vN_to_vN1 functions, keyed by the version they upgrade from. */
 const MIGRATIONS: Record<number, (save: VersionedSave) => VersionedSave> = {
@@ -107,6 +128,30 @@ const MIGRATIONS: Record<number, (save: VersionedSave) => VersionedSave> = {
         inventory: [...inventory, ...added],
         // Same tiles, but the back room became staff floor where no shelf may go.
         layout: parseLayout(STARTING_MAP),
+      },
+    };
+  },
+  // Names and sprites by gender: the owner was not asked before (male), staff and candidates get
+  // the gender of their first name; the female first names of saves before this version are
+  // listed here, since the name lists were replaced.
+  5: (save) => {
+    const legacyFemale = new Set(LEGACY_FEMALE_FIRST_NAMES);
+    const genderOf = (name: unknown) => {
+      const first = typeof name === 'string' ? (name.split(' ')[0] ?? '') : '';
+      return FIRST_NAMES.female.includes(first) || legacyFemale.has(first) ? 'female' : 'male';
+    };
+    const withGender = (person: Record<string, unknown>) => ({
+      ...person,
+      gender: person.role === 'owner' ? 'male' : genderOf(person.name),
+    });
+    const list = (value: unknown): Record<string, unknown>[] => (Array.isArray(value) ? value : []);
+    return {
+      ...save,
+      schemaVersion: 6,
+      state: {
+        ...save.state,
+        people: list(save.state.people).map(withGender),
+        candidates: list(save.state.candidates).map(withGender),
       },
     };
   },

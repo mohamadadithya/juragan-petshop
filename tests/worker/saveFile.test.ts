@@ -120,6 +120,26 @@ describe('save files', () => {
     expect(hashState(file.state)).toBe(hashState(state));
   });
 
+  it('migrates a version 5 save (no genders): owner male, staff by their first name', () => {
+    const state = createGame({ seed: 2, ownerName: 'Sari', shopName: 'Toko Sari' });
+    const v5 = JSON.parse(encodeSave(state, 0).file);
+    v5.schemaVersion = 5;
+    const strip = ({ gender, ...person }: Record<string, unknown>) => {
+      expect(gender).toBeDefined();
+      return person;
+    };
+    v5.state.people = [
+      ...v5.state.people.map(strip),
+      { ...strip(v5.state.candidates[0]), name: 'Dewi Santoso', role: 'cashier' },
+      { ...strip(v5.state.candidates[1]), name: 'Wahyu Rahayu', role: 'stocker' },
+    ];
+    v5.state.candidates = v5.state.candidates.map(strip);
+
+    const file = decodeSave(JSON.stringify(v5));
+    expect(file.state.people.map((person) => person.gender)).toEqual(['male', 'female', 'male']);
+    expect(file.state.candidates.every((candidate) => candidate.gender !== undefined)).toBe(true);
+  });
+
   it('lets orders placed while preparing (saved at tick 0 by version 2) arrive on day 1', () => {
     const state = createGame({ seed: 4, ownerName: 'Sari', shopName: 'Toko Sari' });
     applyCommands(state, [{ type: 'BUY_STOCK', productId: 'pet-toy', packs: 1 }]);

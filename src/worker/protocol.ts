@@ -3,6 +3,7 @@ import type {
   Command,
   DayReport,
   GameState,
+  Gender,
   NameRuleViolation,
   RenderAgent,
   ProductId,
@@ -22,7 +23,7 @@ export type SaveSlot = (typeof SAVE_SLOTS)[number];
 
 // PLAN section 4: SaveFile as JSON in IndexedDB. Bump SCHEMA_VERSION and add a migration
 // in src/worker/saveFile.ts whenever GameState changes shape.
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 export interface SaveSummary {
   shopName: string;
@@ -45,7 +46,13 @@ export interface SaveFile {
   state: GameState;
 }
 
-export type NewGame = { kind: 'new'; seed: number; ownerName: string; shopName: string };
+export type NewGame = {
+  kind: 'new';
+  seed: number;
+  ownerName: string;
+  shopName: string;
+  ownerGender: Gender;
+};
 /** `file` is the stored SaveFile JSON; the worker decodes and migrates it. */
 export type LoadedGame = { kind: 'load'; file: string };
 
@@ -101,7 +108,8 @@ export type WorkerToMainMessage =
   | { type: 'AGENT_INFO'; agentId: number; info: AgentInfo | null };
 
 // RENDER_FRAME layout (PLAN section 4): [tick, then per agent: id, x, y, kind, state, facing].
-// The state slot also carries the emote: stateCode + emoteCode * EMOTE_STRIDE.
+// The state slot also carries the emote: stateCode + emoteCode * EMOTE_STRIDE, and the kind slot
+// the gender: kindCode + genderCode * KIND_STRIDE.
 const AGENT_KINDS = [
   'customer',
   'owner',
@@ -129,6 +137,8 @@ const EMOTES = [
   'angry',
 ] as const satisfies readonly RenderAgent['emote'][];
 const EMOTE_STRIDE = 16;
+const GENDERS = ['male', 'female'] as const satisfies readonly RenderAgent['gender'][];
+const KIND_STRIDE = 8;
 const HEADER_FLOATS = 1;
 const FLOATS_PER_AGENT = 6;
 export const RENDER_BYTES_PER_AGENT = FLOATS_PER_AGENT * Float32Array.BYTES_PER_ELEMENT;
@@ -156,7 +166,8 @@ export function encodeRenderFrame(
     frame[offset] = agent.id;
     frame[offset + 1] = agent.x;
     frame[offset + 2] = agent.y;
-    frame[offset + 3] = codeOf(AGENT_KINDS, agent.kind);
+    frame[offset + 3] =
+      codeOf(AGENT_KINDS, agent.kind) + codeOf(GENDERS, agent.gender) * KIND_STRIDE;
     frame[offset + 4] =
       codeOf(AGENT_STATES, agent.state) + codeOf(EMOTES, agent.emote) * EMOTE_STRIDE;
     frame[offset + 5] = codeOf(FACINGS, agent.facing);
@@ -169,11 +180,13 @@ export function decodeRenderFrame(buffer: ArrayBuffer): { tick: number; agents: 
   const agents: RenderAgent[] = [];
   for (let offset = HEADER_FLOATS; offset < frame.length; offset += FLOATS_PER_AGENT) {
     const stateAndEmote = frame[offset + 4] ?? 0;
+    const kindAndGender = frame[offset + 3] ?? 0;
     agents.push({
       id: frame[offset] ?? 0,
       x: frame[offset + 1] ?? 0,
       y: frame[offset + 2] ?? 0,
-      kind: valueOf(AGENT_KINDS, frame[offset + 3] ?? 0),
+      kind: valueOf(AGENT_KINDS, kindAndGender % KIND_STRIDE),
+      gender: valueOf(GENDERS, Math.floor(kindAndGender / KIND_STRIDE)),
       state: valueOf(AGENT_STATES, stateAndEmote % EMOTE_STRIDE),
       emote: valueOf(EMOTES, Math.floor(stateAndEmote / EMOTE_STRIDE)),
       facing: valueOf(FACINGS, frame[offset + 5] ?? 0),

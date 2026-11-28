@@ -193,8 +193,8 @@ MVP berisi satu kios, lima produk, pembeli, harga, stok, dan laporan harian. Sem
 **Identitas orang di perusahaan**
 
 - Setiap orang di bawah perusahaan (pemilik, karyawan, dokter hewan sewaan) adalah entitas `Person` dengan `id`, `name`, `role`, dan `hiredOnDay`. Tidak boleh ada `Person` tanpa nama.
-- Saat memulai game baru, pemain wajib mengisi nama pemilik (2–24 karakter) dan nama toko (2–32 karakter). Keduanya tampil di HUD, laporan harian, dan daftar slot save.
-- Kandidat karyawan sudah bernama saat muncul di daftar rekrut. Nama dibentuk dari daftar nama depan dan nama belakang Indonesia di `content/names.ts` memakai stream RNG `people`, sehingga deterministik per seed.
+- Saat memulai game baru, pemain wajib mengisi nama pemilik (2–24 karakter) dan nama toko (2–32 karakter), lalu memilih pemilik Bapak atau Ibu (sprite pemilik mengikutinya). Nama tampil di HUD, laporan harian, dan daftar slot save.
+- Kandidat karyawan sudah bernama saat muncul di daftar rekrut. Nama dibentuk dari nama depan dan nama belakang Indonesia dengan gender yang sama (data locale id_ID dari Faker, lisensi MIT, disalin ke `content/names.ts`; sim tidak memakai package) memakai stream RNG `people`, sehingga deterministik per seed. Gender tersimpan bersama kandidat dan menentukan sprite.
 - Nama unik di dalam perusahaan. Bila bentrok, ambil ulang (maksimal 10 kali), lalu tambahkan inisial pembeda.
 - Pemain boleh mengganti nama karyawan lewat command `RENAME_PERSON` (validasi panjang 2–24 karakter dan keunikan).
 - Nama tampil di panel karyawan, tooltip saat agen di-hover, dan entri ledger gaji (misalnya "Gaji — Rina Wulandari").
@@ -202,7 +202,7 @@ MVP berisi satu kios, lima produk, pembeli, harga, stok, dan laporan harian. Sem
 
 **Nama pembeli dan pelanggan tetap**
 
-- Pembeli biasa (Fase 3): nama tidak disimpan di state. Nama dihitung saat dibutuhkan dengan `customerName(seed, customerId)` = hash dari keduanya yang dipetakan ke `content/names.ts`, ditambah sapaan (Pak, Bu, Kak) dari bit hash yang sama. Dipakai di tooltip saat agen di-hover dan di toast, misalnya "Bu Sari pergi kesal karena antrean". Hasilnya deterministik dan tidak menambah ukuran save.
+- Pembeli biasa (Fase 3): nama tidak disimpan di state. Nama dihitung saat dibutuhkan dengan `customerName(seed, customerId)` = hash dari keduanya yang dipetakan ke `content/names.ts`, ditambah sapaan dari bit hash yang sama: Pak untuk pria, Bu untuk wanita, Kak untuk keduanya. Gender dari hash yang sama menentukan sprite (wanita berambut panjang), sehingga sapaan dan sprite selalu cocok. Dipakai di tooltip saat agen di-hover dan di toast, misalnya "Bu Sari pergi kesal karena antrean". Hasilnya deterministik dan tidak menambah ukuran save.
 - Pelanggan tetap (Fase 5): maksimal 20 orang tersimpan di state sebagai `RegularCustomer` dengan `id`, `name`, `pet` (jenis dan nama hewan), `favoriteProducts`, `loyalty` (0–100), dan `lastVisitDay`.
 - Pembeli biasa yang puas 3 kali berturut-turut berpeluang 25% menjadi pelanggan tetap selama kuota belum penuh. Namanya diambil dari `customerName` saat itu, lalu disimpan.
 - Pelanggan tetap datang rutin setiap 2–5 hari, di luar laju kedatangan biasa. Loyalitas naik bila puas dan turun tajam bila kecewa (rak kosong, pergi kesal). Loyalitas 0 berarti ia berhenti datang dan keluar dari daftar, dengan toast bernama.

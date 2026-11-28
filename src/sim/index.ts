@@ -3,7 +3,7 @@ import { config } from './config';
 import { products } from './content/products';
 import { createRng, RNG_STREAMS, type RngState, type RngStream } from './core/rng';
 import { TICKS_PER_DAY } from './core/time';
-import type { GameState, SimEvent } from './core/types';
+import type { GameState, Gender, SimEvent } from './core/types';
 import { STARTING_MAP } from './content/maps';
 import { closeShop, updateCustomers } from './systems/agents';
 import { simulateArrivals } from './systems/customers';
@@ -31,6 +31,7 @@ export type { StageId } from './content/stages';
 export type {
   Candidate,
   CustomerMode,
+  Gender,
   DayReport,
   GameState,
   Layout,
@@ -49,7 +50,11 @@ export interface NewGameOptions {
   seed: number;
   ownerName: string;
   shopName: string;
+  /** Male unless chosen; tests and tools rarely care. */
+  ownerGender?: Gender;
 }
+
+const GENDERS: readonly Gender[] = ['female', 'male'];
 
 export type NameField = 'ownerName' | 'shopName';
 
@@ -73,7 +78,13 @@ export function validateNewGame(names: Record<NameField, string>): NameRuleViola
   });
 }
 
-export function createGame({ seed, ownerName, shopName }: NewGameOptions): GameState {
+export function createGame({
+  seed,
+  ownerName,
+  shopName,
+  ownerGender = 'male',
+}: NewGameOptions): GameState {
+  if (!GENDERS.includes(ownerGender)) throw new Error(`Unknown owner gender ${ownerGender}`);
   if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) {
     throw new Error('Seed must be an unsigned 32-bit integer');
   }
@@ -98,6 +109,7 @@ export function createGame({ seed, ownerName, shopName }: NewGameOptions): GameS
       {
         id: 'person-1',
         name: ownerName.trim(),
+        gender: ownerGender,
         role: 'owner',
         hiredOnDay: 1,
       },
