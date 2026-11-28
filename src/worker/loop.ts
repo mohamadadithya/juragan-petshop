@@ -23,14 +23,14 @@ import {
 } from './protocol';
 import { decodeSave, encodeSave } from './saveFile';
 
-// PLAN section 4: 1x = 10 ticks per real second; UI messages at most 4 Hz,
+// PLAN section 4: 1x = 4 ticks per real second; UI messages at most 4 Hz,
 // render frames at most 20 Hz, PERF at 1 Hz.
-const TICK_MS_AT_1X = 100;
+export const TICK_MS_AT_1X = 250;
 const UI_INTERVAL_MS = 250;
 const RENDER_INTERVAL_MS = 50;
 const PERF_INTERVAL_MS = 1000;
 // Backlog cap in 1x game time: at most 40 ticks are caught up at once (e.g. after the tab froze).
-const MAX_BACKLOG_MS = 4000;
+const MAX_BACKLOG_MS = 40 * TICK_MS_AT_1X;
 
 export interface SimLoopOptions {
   post: (message: WorkerToMainMessage, transfer?: Transferable[]) => void;

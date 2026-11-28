@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createGame, hashState } from '@/sim';
-import { createSimLoop } from '@/worker/loop';
+import { TICKS_PER_DAY } from '@/sim/core/time';
+import { createSimLoop, TICK_MS_AT_1X } from '@/worker/loop';
 import { decodeSave, encodeSave } from '@/worker/saveFile';
 import {
   decodeRenderFrame,
@@ -9,6 +10,8 @@ import {
 } from '@/worker/protocol';
 
 const FRAME_MS = 16;
+/** Real time for one whole open day at 4x, plus a margin. */
+const DAY_AT_4X_MS = (TICKS_PER_DAY * TICK_MS_AT_1X) / 4 + 2_000;
 const NEW_GAME: MainToWorkerMessage = {
   type: 'INIT',
   game: { kind: 'new', seed: 1, ownerName: 'Budi', shopName: 'Toko Budi' },
@@ -86,9 +89,9 @@ describe('sim loop', () => {
   });
 
   it.each([
-    [1, 10],
-    [2, 20],
-    [4, 40],
+    [1, 4],
+    [2, 8],
+    [4, 16],
   ] as const)('runs %ix speed at %i ticks per real second', (speed, ticks) => {
     const world = setup();
     world.send(NEW_GAME);
@@ -101,7 +104,7 @@ describe('sim loop', () => {
     const world = setup();
     world.send(NEW_GAME);
     world.send({ type: 'SET_SPEED', speed: 4 });
-    world.advance(25_000);
+    world.advance(DAY_AT_4X_MS);
     expect(world.ofType('DAY_REPORT')).toHaveLength(1);
     expect(world.ofType('DAY_REPORT')[0]?.report.day).toBe(1);
     expect(lastSnapshot(world)).toMatchObject({ speed: 0, snapshot: { tick: 720 } });
@@ -111,7 +114,7 @@ describe('sim loop', () => {
     const world = setup();
     world.send(NEW_GAME);
     world.send({ type: 'SET_SPEED', speed: 4 });
-    world.advance(25_000);
+    world.advance(DAY_AT_4X_MS);
     const snapshotFrames = world.sentInFrame.filter(
       (_, index) => world.sent[index]?.type === 'UI_SNAPSHOT',
     );
@@ -166,9 +169,10 @@ describe('sim loop', () => {
     const [save] = world.ofType('SAVE_DATA');
     expect(save?.slot).toBe('slot-1');
     const file = decodeSave(save?.file ?? '');
-    expect(file).toMatchObject({ savedAt: 1_700_000_000_000, tick: 80, summary: { day: 1 } });
+    const ticks = (2_000 * 4) / TICK_MS_AT_1X;
+    expect(file).toMatchObject({ savedAt: 1_700_000_000_000, tick: ticks, summary: { day: 1 } });
     expect(save?.listing).toEqual({ savedAt: file.savedAt, ...file.summary });
-    expect(file.state.tick).toBe(80);
+    expect(file.state.tick).toBe(ticks);
   });
 
   it('continues a loaded game from its saved state', () => {
@@ -197,8 +201,9 @@ describe('sim loop', () => {
     world.send({ type: 'SET_SPEED', speed: 4 });
     world.advance(10_000);
     const frames = world.ofType('RENDER_FRAME');
-    expect(frames.length).toBeGreaterThan(150);
-    expect(frames.length).toBeLessThanOrEqual(201);
+    // At most one frame per tick (16 per second at 4x), and never more than 20 per second.
+    expect(frames.length).toBeGreaterThan(100);
+    expect(frames.length).toBeLessThanOrEqual(Math.min(201, (10_000 * 4) / TICK_MS_AT_1X + 1));
     const last = decodeRenderFrame(frames.at(-1)?.buffer ?? new ArrayBuffer(0));
     expect(last.agents[0]).toMatchObject({ id: 0, kind: 'owner' });
     expect(world.transferred).toContain(frames.at(-1)?.buffer);
