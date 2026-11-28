@@ -19,6 +19,7 @@ import {
   tileCentre,
 } from './iso';
 import { floatingTextStart } from './floating';
+import { animateFoam, createFoam } from './foam';
 import { createPlayback } from './playback';
 import {
   createScenery,
@@ -45,6 +46,8 @@ const HOVER_RADIUS = 16;
 /** Hover targets the body, which stands above the feet the sprite is anchored on. */
 const BODY_CENTRE_OFFSET = 20;
 const EMOTE_HEIGHT = 48;
+/** The foam starts on the pet's back. */
+const FOAM_ABOVE_PET = 8;
 /** Texts like "+Rp 25.000" rise from above a head and fade out. */
 const FLOATING_TEXT = {
   durationMs: 1200,
@@ -76,6 +79,8 @@ interface Frame {
 interface AgentSprite {
   body: Sprite;
   emote: Sprite;
+  /** Soap foam, shown over a pet while it is being groomed. */
+  foam: Container;
 }
 
 const isPet = (kind: RenderAgent['kind']): kind is PetKind => kind === 'cat' || kind === 'dog';
@@ -263,8 +268,9 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
     body.anchor.set(0.5, 1);
     const emote = new Sprite(textures.emote.happy);
     emote.anchor.set(0.5, 1);
-    sortedLayer.addChild(body, emote);
-    return { body, emote };
+    const foam = createFoam();
+    sortedLayer.addChild(body, emote, foam);
+    return { body, emote, foam };
   }
 
   function spriteFor(agentId: number): AgentSprite {
@@ -281,6 +287,7 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
       if (present.has(id)) continue;
       sprite.body.visible = false;
       sprite.emote.visible = false;
+      sprite.foam.visible = false;
       sprites.delete(id);
       freeSprites.push(sprite);
     }
@@ -353,7 +360,7 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
 
     releaseSprites(after.agents);
     for (const agent of after.agents.values()) {
-      const { body, emote } = spriteFor(agent.id);
+      const { body, emote, foam } = spriteFor(agent.id);
       const from = before.agents.get(agent.id) ?? agent;
       const spread = agent.kind === 'owner' ? 0 : spreadOffset(agent.id);
       const gridX = lerp(from.x, agent.x, alpha) + spread;
@@ -370,6 +377,12 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
       body.scale.set(mirrored ? -1 : 1, breathe);
       // People are sorted with walls and shelves by their position on the grid.
       body.zIndex = depthOf(gridX + 0.5, gridY + 0.5) + 0.01;
+      foam.visible = isPet(agent.kind) && agent.state === 'WORKING';
+      if (foam.visible) {
+        foam.position.set(x, y - petLift(agent) - FOAM_ABOVE_PET);
+        foam.zIndex = body.zIndex + 0.002;
+        animateFoam(foam, time);
+      }
       emote.visible = agent.emote !== 'none';
       if (agent.emote !== 'none') {
         emote.texture = textures.emote[agent.emote];

@@ -85,18 +85,21 @@
       </div>
     {/if}
 
-    {#if game.report}
-      <div class="report-layer">
-        <DayReportCard report={game.report} />
-      </div>
-    {:else if game.milestone}
-      <div class="report-layer">
-        <MilestoneCard stage={game.milestone} />
-      </div>
-    {:else if game.closed && !game.layoutEdit}
-      <div class="report-layer">
-        <ClosedShopCard {snapshot} />
-      </div>
+    <!-- While shelves are being arranged, the cards would cover the map: they come back after. -->
+    {#if !game.layoutEdit}
+      {#if game.report}
+        <div class="report-layer">
+          <DayReportCard report={game.report} />
+        </div>
+      {:else if game.milestone}
+        <div class="report-layer">
+          <MilestoneCard stage={game.milestone} />
+        </div>
+      {:else if game.closed}
+        <div class="report-layer">
+          <ClosedShopCard {snapshot} />
+        </div>
+      {/if}
     {/if}
   </div>
 

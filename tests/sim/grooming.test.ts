@@ -11,6 +11,7 @@ import {
 } from '@/sim/systems/grooming';
 import { employeesOf } from '@/sim/systems/people';
 import { updateStaff } from '@/sim/systems/staff';
+import { currentTile, hasArrived } from '@/sim/systems/walking';
 import { isFullyConnected, isWalkable, tileIndex } from '@/sim/world/layout';
 import { newGame } from './helpers';
 
@@ -177,6 +178,25 @@ describe('grooming visits', () => {
     expect(state.money).toBe(money + price);
     expect(state.today.groomed).toBe(1);
     expect(state.groomingCustomers).toEqual([]);
+  });
+
+  it('gives every waiting customer their own spot, benches first', () => {
+    const state = groomingDay();
+    // More customers than benches and the tiles next to them.
+    const customers = (['cat', 'dog', 'cat', 'dog', 'cat', 'dog', 'cat'] as const).map((pet) =>
+      spawnGroomingCustomer(state, { service: 0, pet, patience: 200 }),
+    );
+    for (let tick = 0; tick < 80; tick++) tickGrooming(state);
+    expect(customers.every((customer) => customer.state === 'WAITING')).toBe(true);
+    expect(customers.every((customer) => hasArrived(customer))).toBe(true);
+    const spots = customers.map((customer) => currentTile(customer));
+    expect(new Set(spots).size).toBe(customers.length);
+    for (const bench of state.layout.groomingWaitSpots) expect(spots).toContain(bench);
+    const workTiles = state.layout.groomingTables.map((table) => table.access);
+    for (const spot of spots) {
+      expect(isWalkable(state.layout, spot)).toBe(true);
+      expect(workTiles).not.toContain(spot);
+    }
   });
 
   it('leaves angry with the pet when nobody grooms it in time', () => {

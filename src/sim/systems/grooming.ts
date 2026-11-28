@@ -7,6 +7,7 @@ import type { GameState, GroomingCustomer, PetKind, SimEvent } from '../core/typ
 import { addSatisfaction, bookSale, buyChance, demandFactor, scoreLeftAngry } from './customers';
 import { employeesOf } from './people';
 import { isStageOpen } from './progression';
+import { neighbours, TILE } from '../world/layout';
 import { findPath } from '../world/pathfinding';
 import { currentTile, hasArrived, standingAt, walk, walkTo } from './walking';
 
@@ -35,9 +36,31 @@ function freeTable(state: GameState): number {
   );
 }
 
+/** Where waiting customers go, best first: the benches, then the room's floor nearest to them.
+ *  The groomers' work tiles stay free. */
+function waitingPlaces(state: GameState): number[] {
+  const { layout } = state;
+  const workTiles = new Set(layout.groomingTables.map((table) => table.access));
+  // Breadth-first over the room floor (staff floor), so nearer tiles come first. Work tiles are
+  // passed through (the benches sit behind one) but never offered.
+  const reached = [...layout.groomingWaitSpots];
+  for (let index = 0; index < reached.length; index++) {
+    for (const tile of neighbours(layout, itemAt(reached, index))) {
+      if (layout.tiles[tile] === TILE.STAFF_FLOOR && !reached.includes(tile)) reached.push(tile);
+    }
+  }
+  return reached.filter((tile) => !workTiles.has(tile));
+}
+
+/** A waiting place nobody else is at or heading to; a shared one only when all are taken. */
 function waitSpot(state: GameState, customer: GroomingCustomer): number {
-  const spots = state.layout.groomingWaitSpots;
-  return spots[customer.id % Math.max(1, spots.length)] ?? state.layout.door;
+  const taken = new Set(
+    state.groomingCustomers
+      .filter((other) => other !== customer && !isLeaving(other))
+      .map((other) => other.path.at(-1)),
+  );
+  const places = waitingPlaces(state);
+  return places.find((tile) => !taken.has(tile)) ?? places[0] ?? state.layout.door;
 }
 
 export function spawnGroomingCustomer(
