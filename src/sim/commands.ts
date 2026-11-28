@@ -1,0 +1,73 @@
+import { config } from './config';
+import { products, type ProductDefinition } from './content/products';
+import { itemAt } from './core/array';
+import { record } from './core/ledger';
+import { dayOf } from './core/time';
+import type { GameState, ProductStock } from './core/types';
+import { pendingQuantity } from './systems/inventory';
+
+// productId is a plain string: commands come from the UI and are validated here.
+export type Command =
+  | { type: 'BUY_STOCK'; productId: string; packs: number }
+  | { type: 'SET_PRICE'; productId: string; price: number };
+
+export type RejectionReason =
+  | 'GAME_OVER'
+  | 'UNKNOWN_COMMAND'
+  | 'UNKNOWN_PRODUCT'
+  | 'INVALID_QUANTITY'
+  | 'SHELF_FULL'
+  | 'INSUFFICIENT_FUNDS'
+  | 'INVALID_PRICE';
+
+function buyStock(
+  state: GameState,
+  product: ProductDefinition,
+  stock: ProductStock,
+  packs: number,
+): RejectionReason | null {
+  if (!Number.isSafeInteger(packs) || packs < 1) return 'INVALID_QUANTITY';
+  const quantity = packs * product.packSize;
+  if (stock.shelf + pendingQuantity(state, product.id) + quantity > config.shelfCapacity) {
+    return 'SHELF_FULL';
+  }
+  const cost = quantity * product.costPrice;
+  if (cost > state.money) return 'INSUFFICIENT_FUNDS';
+
+  record(state, { tick: state.tick, kind: 'STOCK_PURCHASE', amount: -cost });
+  state.pendingOrders.push({
+    productId: stock.productId,
+    quantity,
+    arrivalDay: dayOf(state.tick) + config.supplierLeadDays,
+  });
+  return null;
+}
+
+function setPrice(
+  product: ProductDefinition,
+  stock: ProductStock,
+  price: number,
+): RejectionReason | null {
+  const maxPrice = product.referencePrice * config.maxPriceMultiplier;
+  if (!Number.isSafeInteger(price) || price < 1 || price > maxPrice) return 'INVALID_PRICE';
+  stock.price = price;
+  return null;
+}
+
+/** Validates and applies one command; returns why it was rejected, or null on success. */
+export function applyCommand(state: GameState, command: Command): RejectionReason | null {
+  if (state.status !== 'running') return 'GAME_OVER';
+  const index = products.findIndex((product) => product.id === command.productId);
+  if (index < 0) return 'UNKNOWN_PRODUCT';
+  const product = itemAt(products, index);
+  const stock = itemAt(state.inventory, index);
+
+  switch (command.type) {
+    case 'BUY_STOCK':
+      return buyStock(state, product, stock, command.packs);
+    case 'SET_PRICE':
+      return setPrice(product, stock, command.price);
+    default:
+      return 'UNKNOWN_COMMAND';
+  }
+}

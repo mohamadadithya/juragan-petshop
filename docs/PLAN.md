@@ -185,7 +185,7 @@ MVP berisi satu kios, lima produk, pembeli, harga, stok, dan laporan harian. Sem
 
 **Modal dan biaya**
 
-- Modal awal: Rp 10.000.000.
+- Modal awal: Rp 2.500.000 (diturunkan dari Rp 10.000.000 di Fase 1: dengan modal itu bot Pasif dan Serakah tidak bisa bangkrut sesuai pita target; data di `docs/devlog.md`).
 - Sewa kios: Rp 150.000 per hari (dibayar harian agar sederhana).
 - Listrik dan operasional: Rp 25.000 per hari.
 - Bangkrut: saldo di bawah 0 pada 3 akhir hari berturut-turut → game over, bisa mulai ulang.
@@ -219,7 +219,7 @@ MVP berisi satu kios, lima produk, pembeli, harga, stok, dan laporan harian. Sem
 | Mainan hewan | 15.000 | 25.000 | 10 | 10 |
 
 - Pesanan ke supplier datang besok pagi (lead time 1 hari), jadi keputusan stok harus direncanakan.
-- Kapasitas rak MVP: 20 unit per produk; kelebihan masuk gudang (gudang aktif mulai Fase 4, sebelumnya pesanan dibatasi kapasitas rak).
+- Kapasitas rak MVP: 50 unit per produk (dinaikkan dari 20 di Fase 1: rak 20 selalu kosong sehingga reputasi bot Wajar jatuh ke ±1 di hari 60); kelebihan masuk gudang (gudang aktif mulai Fase 4, sebelumnya pesanan dibatasi kapasitas rak).
 
 **Model pembeli**
 
@@ -353,11 +353,11 @@ DoD:
 
 ### Fase 1 — Inti simulasi headless (±2–3 minggu)
 
-- [ ] Tipe `GameState`, RNG ber-seed dengan stream per sistem, waktu (tick → jam dan hari), ledger.
-- [ ] Sistem: inventory (rak + pesanan supplier), economy (biaya harian, bangkrut), customers mode agregat, reputation, laporan harian.
-- [ ] Command `BUY_STOCK` dan `SET_PRICE` beserta validasinya.
-- [ ] `hashState` dan test determinisme.
-- [ ] `scripts/simulate.ts` dengan bot Pasif, Wajar, Serakah, Murah (bagian 10); output CSV per hari.
+- [x] Tipe `GameState`, RNG ber-seed dengan stream per sistem, waktu (tick → jam dan hari), ledger.
+- [x] Sistem: inventory (rak + pesanan supplier), economy (biaya harian, bangkrut), customers mode agregat, reputation, laporan harian.
+- [x] Command `BUY_STOCK` dan `SET_PRICE` beserta validasinya.
+- [x] `hashState` dan test determinisme.
+- [x] `scripts/simulate.ts` dengan bot Pasif, Wajar, Serakah, Murah (bagian 10); output CSV per hari.
 
 DoD:
 
@@ -500,7 +500,7 @@ Setiap run menghasilkan CSV harian: laba, saldo, reputasi, persentase pembeli pe
 | Hari pertama laba harian > 0 | Wajar | hari 2–5 |
 | Bangkrut | Pasif | sebelum hari 20 |
 | Bangkrut | Serakah | sebelum hari 30 |
-| Pembeli pergi kesal | Wajar | 5–15% |
+| Pembeli pergi kesal (mulai Fase 3, saat antrean memakai agen) | Wajar | 5–15% |
 | Tidak ada strategi dominan | Murah vs Wajar | saldo hari 60 Murah < Wajar |
 | Unlock Toko | Wajar | hari 8–14 |
 | Unlock Grooming | Wajar | hari 20–35 |

@@ -10,7 +10,9 @@
     "isolatedModules": true,
     "moduleDetection": "force",
     "allowJs": false,
-    "checkJs": false
+    "checkJs": false,
+    // Tests and scripts only; src/sim itself must use relative imports (see eslint.config.js).
+    "paths": { "@sim": ["./src/sim"], "@sim/*": ["./src/sim/*"] }
   },
   "include": ["src/**/*.ts", "src/**/*.svelte", "tests/**/*.ts", "scripts/**/*.ts", "*.config.ts"]
 }
