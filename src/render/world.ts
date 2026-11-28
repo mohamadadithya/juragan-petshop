@@ -35,11 +35,6 @@ const FACING_VIEW: Record<RenderAgent['facing'], { view: BodyView; mirrored: boo
   up: { view: 'back', mirrored: false },
 };
 
-/** The owner always faces the queue (towards the viewer), so the player sees who serves. */
-const OWNER_VIEW = FACING_VIEW.down;
-const viewOf = (agent: RenderAgent) =>
-  agent.kind === 'owner' ? OWNER_VIEW : FACING_VIEW[agent.facing];
-
 interface Frame {
   receivedAt: number;
   agents: Map<number, RenderAgent>;
@@ -226,7 +221,7 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
       agent.kind === 'owner'
         ? textures.owner
         : (textures.customers[agent.id % textures.customers.length] ?? textures.owner);
-    const { view } = viewOf(agent);
+    const { view } = FACING_VIEW[agent.facing];
     return view === 'back' ? outfit.back : outfit.front[agent.emote];
   }
 
@@ -254,7 +249,7 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
       const walking = WALKING_STATES.has(agent.state);
       const bob = walking ? Math.abs(Math.sin(time * 12 + agent.id)) * 2 : 0;
       const breathe = agent.state === 'WORKING' ? 1 + Math.sin(time * 10) * 0.03 : 1;
-      const { mirrored } = viewOf(agent);
+      const { mirrored } = FACING_VIEW[agent.facing];
 
       body.texture = bodyTexture(agent);
       body.position.set(x, y - bob);
@@ -271,13 +266,16 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
   }
 
   /** Depth of a wall, counter or shelf body (a shelf body sits inside its shelf container). */
-  const depthOfObject = (shape: Graphics) =>
+  const depthOfObject = (shape: Graphics | Sprite) =>
     shape.parent && shape.parent !== sortedLayer ? shape.parent.zIndex : shape.zIndex;
 
   /** Whether a wall, shelf or counter drawn in front of `depth` covers this point. */
   function hiddenByObject(point: { x: number; y: number }, depth: number): boolean {
     return scenery.occluders.some(
-      (shape) => depthOfObject(shape) > depth && shape.containsPoint(shape.toLocal(point, camera)),
+      (shape) =>
+        shape.visible &&
+        depthOfObject(shape) > depth &&
+        shape.containsPoint(shape.toLocal(point, camera)),
     );
   }
 

@@ -16,6 +16,13 @@ const EMOTE_COLORS = { happy: 0x2f8a4b, confused: 0xe0a526, angry: 0xc0412f } as
 const EMOTE_GLYPHS = { happy: '♥', confused: '?', angry: '!' } as const;
 const SOFT_OUTLINE = { color: INK, width: 1, alpha: 0.35 };
 const LABEL = 0xfdf8ef;
+const PRODUCT_COLORS: Record<ProductId, number> = {
+  'cat-dry-food-1kg': 0xe0873a,
+  'cat-litter-10l': 0x7fb0cf,
+  'pet-snack': 0xd16b8a,
+  'dog-dry-food-1kg': 0xb07a45,
+  'pet-toy': 0x72b356,
+};
 
 export type VisibleEmote = Exclude<RenderAgent['emote'], 'none'>;
 export type BodyView = 'front' | 'back';
@@ -63,7 +70,7 @@ function drawFace(figure: Graphics, expression: Expression): void {
   }
   if (expression === 'confused') {
     figure.circle(2.6, -30, 1.1).stroke({ color: INK, width: 0.9 });
-    figure.moveTo(3, -36.3).lineTo(5.4, -37).stroke({ color: INK, width: 0.9 });
+    figure.moveTo(3, -34.9).lineTo(5.3, -35.5).stroke({ color: INK, width: 0.9 });
     return;
   }
   if (expression === 'angry') {
@@ -72,10 +79,10 @@ function drawFace(figure: Graphics, expression: Expression): void {
       width: 1,
     });
     figure
-      .moveTo(-0.6, -36.2)
-      .lineTo(1.6, -35.3)
-      .moveTo(5.4, -36.2)
-      .lineTo(3.2, -35.3)
+      .moveTo(-0.5, -35.4)
+      .lineTo(1.6, -34.6)
+      .moveTo(5.3, -35.4)
+      .lineTo(3.2, -34.6)
       .stroke({ color: INK, width: 1 });
     return;
   }
@@ -108,7 +115,8 @@ function person(
   if (view.side === 'back') {
     figure.circle(0, -34, 7.2).fill(HAIR);
   } else {
-    arcPath(figure, { x: 0, y: -34.5 }, 7.2, Math.PI, 2 * Math.PI)
+    // Hairline above the brows (brows sit at y -34.6 to -35.5), so expressions stay readable.
+    arcPath(figure, { x: 0, y: -35.8 }, 7.2, Math.PI, 2 * Math.PI)
       .closePath()
       .fill(HAIR);
     drawFace(figure, view.expression);
@@ -159,17 +167,17 @@ function drawBag(graphics: Graphics, color: number): void {
 
 const PRODUCT_ART: Record<ProductId, (graphics: Graphics) => void> = {
   'cat-dry-food-1kg': (graphics) => {
-    drawBag(graphics, 0xe0873a);
+    drawBag(graphics, PRODUCT_COLORS['cat-dry-food-1kg']);
     graphics
       .ellipse(-0.6, -8, 2, 1.2)
-      .fill(0xe0873a)
+      .fill(PRODUCT_COLORS['cat-dry-food-1kg'])
       .poly([1, -8, 2.8, -9.4, 2.8, -6.6])
-      .fill(0xe0873a);
+      .fill(PRODUCT_COLORS['cat-dry-food-1kg']);
   },
   'cat-litter-10l': (graphics) => {
     graphics
       .roundRect(-6.5, -18, 13, 18, 2)
-      .fill(0x7fb0cf)
+      .fill(PRODUCT_COLORS['cat-litter-10l'])
       .stroke(SOFT_OUTLINE)
       .roundRect(-2.5, -20.5, 5, 3, 1.2)
       .fill(0x5a8aa8)
@@ -183,20 +191,20 @@ const PRODUCT_ART: Record<ProductId, (graphics: Graphics) => void> = {
   'pet-snack': (graphics) => {
     graphics
       .poly([-5, -14, -3.3, -15.5, -1.7, -14, 0, -15.5, 1.7, -14, 3.3, -15.5, 5, -14, 5, 0, -5, 0])
-      .fill(0xd16b8a)
+      .fill(PRODUCT_COLORS['pet-snack'])
       .stroke(SOFT_OUTLINE);
     drawBone(graphics, 0, -7, LABEL);
   },
   'dog-dry-food-1kg': (graphics) => {
-    drawBag(graphics, 0xb07a45);
-    drawBone(graphics, 0, -8, 0xb07a45);
+    drawBag(graphics, PRODUCT_COLORS['dog-dry-food-1kg']);
+    drawBone(graphics, 0, -8, PRODUCT_COLORS['dog-dry-food-1kg']);
   },
   'pet-toy': (graphics) => {
     graphics
       .ellipse(0, 0, 5.5, 2)
       .fill({ color: 0x000000, alpha: 0.15 })
       .circle(0, -6, 6)
-      .fill(0x72b356)
+      .fill(PRODUCT_COLORS['pet-toy'])
       .stroke(SOFT_OUTLINE);
     arcPath(graphics, { x: 0, y: -6 }, 6, -0.25 * Math.PI, 0.75 * Math.PI).stroke({
       color: 0xf2d45c,

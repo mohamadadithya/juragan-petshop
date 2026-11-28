@@ -49,8 +49,9 @@ export const GOODS_SLOTS = SHELF_SLOTS.length;
 export interface Scenery {
   /** Everything that stands up, for the depth-sorted layer. */
   objects: Container[];
-  /** Shapes that hide people standing behind them (for hover). */
-  occluders: Graphics[];
+  /** Shapes that hide people standing behind them (for hover): walls, counters, shelf bodies
+   *  and the packs on the shelves (only while visible). */
+  occluders: (Graphics | Sprite)[];
   /** Item sprites per shelf, in fill order; the renderer shows as many as the stock allows. */
   goods: Map<ProductId, Sprite[]>;
 }
@@ -107,7 +108,7 @@ export function createScenery(world: WorldView, products: Record<ProductId, Text
     const y = yOf(world, tile);
     const { body, goods, root } = shelf(x, y, products[productId]);
     place(root, x, y);
-    scenery.occluders.push(body);
+    scenery.occluders.push(body, ...goods);
     scenery.goods.set(productId, goods);
   }
   return scenery;

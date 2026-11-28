@@ -173,3 +173,9 @@ Arahkan kursor ke seseorang untuk melihat nama dan apa yang sedang ia lakukan.
 - **Gambar produk, digambar lewat kode:** kantong pakan kucing bergambar ikan, jeriken pasir kucing, bungkus snack bergambar tulang, kantong pakan anjing bergambar tulang, dan bola mainan.
 - **Pelajaran:** `arc()` di PixiJS tersambung ke titik terakhir path sebelumnya, sehingga rambut dan mulut sempat tergambar sebagai bentuk aneh. Kini setiap busur dimulai dengan `moveTo` sendiri.
 - **Performa:** 200 agen dengan throttle CPU 4× tetap 60 fps, scripting 0,95 ms/frame.
+- Code review PR #6 menemukan 5 masalah. Semuanya valid dan sudah diperbaiki:
+  - Alis bingung dan kesal tertutup rambut. Garis rambut kini dinaikkan.
+  - Tooltip menembus tumpukan barang. Barang yang terlihat kini ikut menutupi.
+  - Dua rak untuk satu produk akan saling menimpa. Peta kini menolaknya, karena stok dihitung per produk.
+  - Arah hadap pemilik diatur di dua tempat. Kini hanya di sim.
+  - Warna produk ditulis berulang. Kini satu tabel.
