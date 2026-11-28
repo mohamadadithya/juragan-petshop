@@ -109,6 +109,7 @@ export const id = {
     SHELF_FULL: 'Rak tidak cukup untuk pesanan ini',
     INSUFFICIENT_FUNDS: 'Uang tidak cukup',
     INVALID_PRICE: 'Harga tidak valid',
+    INVALID_MODE: 'Mode simulasi tidak valid',
   } satisfies Record<RejectionReason, string>,
 
   saveDialog: { title: 'Simpan permainan', cancel: 'Batal', save: 'Simpan di sini' },

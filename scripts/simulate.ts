@@ -9,6 +9,7 @@ const { values } = parseArgs({
     days: { type: 'string', default: '60' },
     bot: { type: 'string', default: 'fair' },
     seed: { type: 'string', default: '1' },
+    mode: { type: 'string', default: 'aggregate' },
   },
 });
 
@@ -16,6 +17,9 @@ const days = Number(values.days);
 const seed = Number(values.seed);
 if (!Number.isInteger(days) || days < 1) throw new Error('--days must be a positive integer');
 if (!Number.isInteger(seed) || seed < 0) throw new Error('--seed must be a non-negative integer');
+if (values.mode !== 'aggregate' && values.mode !== 'agents') {
+  throw new Error('--mode must be aggregate or agents');
+}
 if (!isBotName(values.bot)) {
   throw new Error(`Unknown --bot "${values.bot}"; use one of: ${Object.keys(bots).join(', ')}`);
 }
@@ -36,7 +40,12 @@ const columns: [string, (report: DayReport) => number | string][] = [
 ];
 
 const started = performance.now();
-const { reports, bankruptDay } = runGame({ seed, days, bot: bots[values.bot] });
+const { reports, bankruptDay } = runGame({
+  seed,
+  days,
+  bot: bots[values.bot],
+  customerMode: values.mode,
+});
 const elapsedMs = performance.now() - started;
 
 console.log(columns.map(([header]) => header).join(','));

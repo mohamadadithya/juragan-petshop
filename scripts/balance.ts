@@ -1,4 +1,5 @@
 // Runs every bot over 20 seeds and checks the Phase 1 target bands (PLAN section 10).
+import type { CustomerMode } from '@/sim';
 import { bots, type Bot } from '../tests/balance/bots';
 import { leftAngryShare, runGame, type GameRun } from '../tests/balance/run';
 
@@ -6,9 +7,9 @@ const SEED_COUNT = 20;
 const DAYS = 60;
 const NEVER = Number.POSITIVE_INFINITY;
 
-function runAllSeeds(bot: Bot): GameRun[] {
+function runAllSeeds(bot: Bot, customerMode: CustomerMode = 'aggregate'): GameRun[] {
   return Array.from({ length: SEED_COUNT }, (_, index) =>
-    runGame({ seed: index + 1, days: DAYS, bot }),
+    runGame({ seed: index + 1, days: DAYS, bot, customerMode }),
   );
 }
 
@@ -38,7 +39,8 @@ const fairProfitDay = medianOf(runs.fair, firstProfitDay);
 const fairBankruptRuns = runs.fair.filter((run) => run.bankruptDay !== null).length;
 const passiveBankruptDay = medianOf(runs.passive, bankruptDay);
 const greedyBankruptDay = medianOf(runs.greedy, bankruptDay);
-const fairAngryPercent = medianOf(runs.fair, angryPercent);
+// The queue only exists for walking agents, so this band is measured in agent mode (PLAN section 10).
+const fairAngryPercent = medianOf(runAllSeeds(bots.fair, 'agents'), angryPercent);
 const fairMoney = medianOf(runs.fair, finalMoney);
 const cheapMoney = medianOf(runs.cheap, finalMoney);
 
@@ -72,12 +74,11 @@ const checks = [
     pass: greedyBankruptDay < 30,
   },
   {
-    kpi: 'Customers left angry (%)',
+    kpi: 'Customers left angry (%), agent mode',
     bot: 'fair',
     target: '5-15',
     value: Number(fairAngryPercent.toFixed(1)),
-    // Enforced from Phase 3, when the queue uses walking agents (PLAN section 10).
-    pass: null,
+    pass: fairAngryPercent >= 5 && fairAngryPercent <= 15,
   },
   {
     kpi: `Money on day ${DAYS}: cheap < fair`,

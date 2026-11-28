@@ -21,6 +21,11 @@ function splitmix32(seed: number): () => number {
   };
 }
 
+/** Stateless 32-bit hash of two numbers, e.g. (seed, id) for names that need no stored state. */
+export function hash32(a: number, b: number): number {
+  return splitmix32(a ^ Math.imul(b + 1, GOLDEN_RATIO))();
+}
+
 export function createRng(seed: number, streamIndex: number): RngState {
   const next = splitmix32(seed ^ Math.imul(streamIndex + 1, GOLDEN_RATIO));
   const rng: RngState = [next(), next(), next(), next()];

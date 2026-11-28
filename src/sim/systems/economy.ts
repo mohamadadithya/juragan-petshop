@@ -2,6 +2,7 @@ import { config } from '../config';
 import { record } from '../core/ledger';
 import { dayOf } from '../core/time';
 import type { DailyStats, DayReport, GameState, SimEvent } from '../core/types';
+import { closeShop } from './agents';
 import { applyDailyReputation } from './reputation';
 
 export function createDailyStats(): DailyStats {
@@ -24,6 +25,7 @@ export function createDailyStats(): DailyStats {
  */
 export function endDay(state: GameState, events: SimEvent[]): void {
   const closingTick = state.tick - 1;
+  closeShop(state, events);
   record(state, { tick: closingTick, kind: 'RENT', amount: -config.dailyRent });
   record(state, { tick: closingTick, kind: 'OPERATING_COST', amount: -config.dailyOperatingCost });
   const { today } = state;

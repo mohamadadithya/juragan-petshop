@@ -1,4 +1,5 @@
 import { config } from '../config';
+import { customerName } from '../content/names';
 import { products } from '../content/products';
 import { itemAt } from '../core/array';
 import { record } from '../core/ledger';
@@ -12,14 +13,19 @@ import {
   type RngState,
 } from '../core/rng';
 import { dayOf, hourOf, isWeekend, TICKS_PER_HOUR } from '../core/time';
-import type { GameState, ProductStock, SimEvent } from '../core/types';
+import type { CustomerProfile, GameState, SimEvent } from '../core/types';
+import { spawnCustomer } from './agents';
 
-// Aggregate mode (PLAN section 7): customers are sampled per hour without walking agents.
+// Customer rules shared by both modes (PLAN section 7): agents walk through the shop,
+// the aggregate mode resolves each visit instantly with the same decisions.
+
+export type ItemOutcome = keyof typeof config.satisfaction;
 
 export function buyChance(price: number, referencePrice: number, sensitivity: number): number {
   return clamp(1 - sensitivity * (price / referencePrice - 1), config.customers.minBuyChance, 1);
 }
 
+/** Expected customers per hour right now. */
 function arrivalRate(state: GameState): number {
   const { customers } = config;
   const hourIndex = hourOf(state.tick) - config.openHour;
@@ -45,60 +51,52 @@ function pickWishlist(rng: RngState, size: number): number[] {
   return wishlist;
 }
 
-function markStockOut(state: GameState, stock: ProductStock, events: SimEvent[]): void {
-  if (state.today.stockedOut.includes(stock.productId)) return;
-  state.today.stockedOut.push(stock.productId);
-  events.push({ type: 'STOCK_OUT', productId: stock.productId });
+export function drawProfile(rng: RngState): CustomerProfile {
+  const { customers } = config;
+  return {
+    wishlist: pickWishlist(rng, intInRange(rng, customers.wishlistSize)),
+    sensitivity: floatInRange(rng, customers.priceSensitivity),
+    patience: intInRange(rng, customers.patienceMinutes),
+    serviceMinutes: intInRange(rng, customers.serviceMinutes),
+  };
 }
 
-function addSatisfaction(state: GameState, satisfaction: number): void {
+function markStockOut(state: GameState, index: number, events: SimEvent[]): void {
+  const { productId } = itemAt(state.inventory, index);
+  if (state.today.stockedOut.includes(productId)) return;
+  state.today.stockedOut.push(productId);
+  events.push({ type: 'STOCK_OUT', productId });
+}
+
+export function addSatisfaction(state: GameState, satisfaction: number): void {
   state.today.satisfactionSum += satisfaction;
   state.today.satisfactionCount += 1;
 }
 
-function visit(state: GameState, arrivalTick: number, events: SimEvent[]): void {
-  const { customers, satisfaction } = config;
-  const rng = state.rng.customers;
-  const wishlist = pickWishlist(rng, intInRange(rng, customers.wishlistSize));
-  const sensitivity = floatInRange(rng, customers.priceSensitivity);
-  const patience = intInRange(rng, customers.patienceMinutes);
-  const serviceMinutes = intInRange(rng, customers.serviceMinutes);
-  state.today.customersArrived += 1;
-
-  const basket: number[] = [];
-  let score = 0;
-  for (const index of wishlist) {
-    const stock = itemAt(state.inventory, index);
-    if (stock.shelf === 0) {
-      markStockOut(state, stock, events);
-      score += satisfaction.emptyShelf;
-      continue;
-    }
-    const chance = buyChance(stock.price, itemAt(products, index).referencePrice, sensitivity);
-    if (nextFloat(rng) >= chance) {
-      score += satisfaction.tooExpensive;
-      continue;
-    }
-    stock.shelf -= 1;
-    basket.push(index);
-    score += satisfaction.bought;
+/** A customer at a shelf: takes one unit, finds it too expensive, or finds the shelf empty. */
+export function judgeItem(
+  state: GameState,
+  index: number,
+  sensitivity: number,
+  events: SimEvent[],
+): ItemOutcome {
+  const stock = itemAt(state.inventory, index);
+  if (stock.shelf === 0) {
+    markStockOut(state, index, events);
+    return 'emptyShelf';
   }
+  const chance = buyChance(stock.price, itemAt(products, index).referencePrice, sensitivity);
+  if (nextFloat(state.rng.customers) >= chance) return 'tooExpensive';
+  stock.shelf -= 1;
+  return 'bought';
+}
 
-  if (basket.length === 0) {
-    addSatisfaction(state, score / wishlist.length);
-    return;
-  }
-
-  const serviceStart = Math.max(arrivalTick, state.cashierFreeAtTick);
-  if (serviceStart - arrivalTick > patience) {
-    for (const index of basket) itemAt(state.inventory, index).shelf += 1;
-    state.today.customersLeftAngry += 1;
-    addSatisfaction(state, 0);
-    events.push({ type: 'CUSTOMER_LEFT_ANGRY' });
-    return;
-  }
-
-  state.cashierFreeAtTick = serviceStart + serviceMinutes;
+export function checkout(
+  state: GameState,
+  basket: readonly number[],
+  satisfaction: number,
+  events: SimEvent[],
+): void {
   let revenue = 0;
   let costOfGoods = 0;
   for (const index of basket) {
@@ -106,30 +104,75 @@ function visit(state: GameState, arrivalTick: number, events: SimEvent[]): void 
     // shortcut: cost of goods uses today's supplier price; track purchase cost once supplier prices change (Phase 5 events).
     costOfGoods += itemAt(products, index).costPrice;
   }
-  // Booked at the hour's tick, not the arrival minute, so the ledger stays in tick order.
   record(state, { tick: state.tick, kind: 'SALE', amount: revenue });
   state.today.revenue += revenue;
   state.today.costOfGoodsSold += costOfGoods;
   state.today.customersBought += 1;
-  addSatisfaction(state, score / wishlist.length);
+  addSatisfaction(state, satisfaction);
   events.push({ type: 'SALE', amount: revenue });
   // Only after checkout: an angry customer puts items back, so the shelf may not stay empty.
   for (const index of basket) {
-    const stock = itemAt(state.inventory, index);
-    if (stock.shelf === 0) markStockOut(state, stock, events);
+    if (itemAt(state.inventory, index).shelf === 0) markStockOut(state, index, events);
   }
 }
 
-/**
- * Call at the start of an open hour; simulates every customer arriving during that hour.
- * Prices and stock are read once here, so commands sent mid-hour take effect from the next hour.
- */
-export function simulateHour(state: GameState, events: SimEvent[]): void {
+export function leaveAngry(
+  state: GameState,
+  customerId: number,
+  basket: readonly number[],
+  events: SimEvent[],
+): void {
+  for (const index of basket) itemAt(state.inventory, index).shelf += 1;
+  state.today.customersLeftAngry += 1;
+  addSatisfaction(state, 0);
+  events.push({
+    type: 'CUSTOMER_LEFT_ANGRY',
+    customerId,
+    customerName: customerName(state.seed, customerId),
+  });
+}
+
+/** Aggregate mode: one whole visit in a single tick, with the cashier modelled as a queue. */
+function visitInstantly(
+  state: GameState,
+  profile: CustomerProfile,
+  customerId: number,
+  events: SimEvent[],
+): void {
+  state.today.customersArrived += 1;
+  const basket: number[] = [];
+  let score = 0;
+  for (const index of profile.wishlist) {
+    const outcome = judgeItem(state, index, profile.sensitivity, events);
+    score += config.satisfaction[outcome];
+    if (outcome === 'bought') basket.push(index);
+  }
+  const satisfaction = score / profile.wishlist.length;
+  if (basket.length === 0) {
+    addSatisfaction(state, satisfaction);
+    return;
+  }
+  const serviceStart = Math.max(state.tick, state.cashierFreeAtTick);
+  if (serviceStart - state.tick > profile.patience) {
+    leaveAngry(state, customerId, basket, events);
+    return;
+  }
+  // Agents take one step up to the counter between customers; the cashier waits meanwhile.
+  const stepUpMinutes = 1 / config.customers.walkTilesPerTick;
+  state.cashierFreeAtTick = serviceStart + profile.serviceMinutes + stepUpMinutes;
+  checkout(state, basket, satisfaction, events);
+}
+
+/** Customers arriving this tick (Poisson), as agents or resolved instantly per customer mode. */
+export function simulateArrivals(state: GameState, events: SimEvent[]): void {
   const rng = state.rng.customers;
-  const arrivals = poisson(rng, arrivalRate(state));
-  const minutes = Array.from({ length: arrivals }, () =>
-    intInRange(rng, { min: 0, max: TICKS_PER_HOUR - 1 }),
-  );
-  minutes.sort((a, b) => a - b);
-  for (const minute of minutes) visit(state, state.tick + minute, events);
+  const arrivals = poisson(rng, arrivalRate(state) / TICKS_PER_HOUR);
+  for (let i = 0; i < arrivals; i++) {
+    const profile = drawProfile(rng);
+    if (state.customerMode === 'agents') {
+      spawnCustomer(state, profile);
+      continue;
+    }
+    visitInstantly(state, profile, state.nextCustomerId++, events);
+  }
 }
