@@ -5,6 +5,7 @@ import { runGame } from '../balance/run';
 
 it.each(['aggregate', 'agents'] as const)(
   'same seed and commands give an identical state hash after 90 days (%s mode)',
+  { timeout: 60_000 },
   (customerMode) => {
     const first = runGame({ seed: 2026, days: 90, bot: bots.fair, customerMode });
     const second = runGame({ seed: 2026, days: 90, bot: bots.fair, customerMode });

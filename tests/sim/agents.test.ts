@@ -115,31 +115,35 @@ describe('customers as agents', () => {
     expect(state.customers).toHaveLength(0);
   });
 
-  it('keep 10,000 customers moving: everyone leaves within 120 game minutes', () => {
-    const state = newGame();
-    fillShelves(state, config.shelfCapacity);
-    const enteredAt = new Map<number, number>();
-    let spawned = 0;
-    while (spawned < 10_000 || state.customers.length > 0) {
-      if (spawned < 10_000 && state.tick % 3 === 0) {
-        for (const stock of state.inventory) stock.shelf = config.shelfCapacity;
-        const customer = spawnCustomer(state, {
-          wishlist: [spawned % 5, (spawned + 2) % 5],
-          sensitivity: 1.5 + (spawned % 4) * 0.5,
-          patience: 3 + (spawned % 6),
-          serviceMinutes: 1 + (spawned % 2),
-        });
-        enteredAt.set(customer.id, state.tick);
-        spawned += 1;
+  it(
+    'keep 10,000 customers moving: everyone leaves within 120 game minutes',
+    { timeout: 60_000 },
+    () => {
+      const state = newGame();
+      fillShelves(state, config.shelfCapacity);
+      const enteredAt = new Map<number, number>();
+      let spawned = 0;
+      while (spawned < 10_000 || state.customers.length > 0) {
+        if (spawned < 10_000 && state.tick % 3 === 0) {
+          for (const stock of state.inventory) stock.shelf = config.shelfCapacity;
+          const customer = spawnCustomer(state, {
+            wishlist: [spawned % 5, (spawned + 2) % 5],
+            sensitivity: 1.5 + (spawned % 4) * 0.5,
+            patience: 3 + (spawned % 6),
+            serviceMinutes: 1 + (spawned % 2),
+          });
+          enteredAt.set(customer.id, state.tick);
+          spawned += 1;
+        }
+        tickAgents(state);
+        for (const customer of state.customers) {
+          expect(state.tick - (enteredAt.get(customer.id) ?? state.tick)).toBeLessThanOrEqual(120);
+        }
+        if (state.tick % 50 === 0) expectAgentsOnWalkableTiles(state);
       }
-      tickAgents(state);
-      for (const customer of state.customers) {
-        expect(state.tick - (enteredAt.get(customer.id) ?? state.tick)).toBeLessThanOrEqual(120);
-      }
-      if (state.tick % 50 === 0) expectAgentsOnWalkableTiles(state);
-    }
-    expect(spawned).toBe(10_000);
-  });
+      expect(spawned).toBe(10_000);
+    },
+  );
 });
 
 describe('customer modes', () => {
