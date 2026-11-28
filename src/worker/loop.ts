@@ -110,6 +110,8 @@ export function createSimLoop({ post, now, wallClock, devTools }: SimLoopOptions
 
   /** A mode switch changes the simulation, so it goes through a command (PLAN section 7). */
   function applyVisibility(game: GameState): void {
+    // A finished game no longer simulates customers, and would reject the command.
+    if (game.status !== 'running') return;
     apply(game, { type: 'SET_CUSTOMER_MODE', mode: visible ? 'agents' : 'aggregate' });
   }
 
@@ -129,6 +131,8 @@ export function createSimLoop({ post, now, wallClock, devTools }: SimLoopOptions
       },
     });
     applyVisibility(game);
+    uiDirty = true;
+    renderDirty = true;
     lastUiAt = Number.NEGATIVE_INFINITY;
     lastRenderAt = Number.NEGATIVE_INFINITY;
     flushUi(now());

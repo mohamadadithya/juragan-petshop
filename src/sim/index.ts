@@ -5,7 +5,7 @@ import { createRng, RNG_STREAMS, type RngState, type RngStream } from './core/rn
 import { TICKS_PER_DAY } from './core/time';
 import type { GameState, SimEvent } from './core/types';
 import { STARTING_MAP } from './content/maps';
-import { updateCustomers } from './systems/agents';
+import { closeShop, updateCustomers } from './systems/agents';
 import { simulateArrivals } from './systems/customers';
 import { createDailyStats, endDay } from './systems/economy';
 import { deliverOrders } from './systems/inventory';
@@ -100,15 +100,18 @@ export function createGame({ seed, ownerName, shopName }: NewGameOptions): GameS
  * and returns a COMMAND_REJECTED event for each one that fails validation.
  */
 export function applyCommands(state: GameState, commands: readonly Command[]): SimEvent[] {
-  return commands.flatMap((command): SimEvent[] => {
-    const reason = applyCommand(state, command);
-    return reason ? [{ type: 'COMMAND_REJECTED', command, reason }] : [];
-  });
+  const events: SimEvent[] = [];
+  for (const command of commands) {
+    const reason = applyCommand(state, command, events);
+    if (reason) events.push({ type: 'COMMAND_REJECTED', command, reason });
+  }
+  return events;
 }
 
 /**
  * Advances the game by one tick, mutating `state` in place, and returns the events of that tick.
- * Order per tick: commands, deliveries (at opening), customer agents, new arrivals, closing.
+ * Order per tick: commands, deliveries (at opening), customer agents, new arrivals,
+ * closing the shop (last minute), end of day.
  */
 export function step(state: GameState, commands: readonly Command[]): SimEvent[] {
   const events: SimEvent[] = [];
@@ -120,6 +123,7 @@ export function step(state: GameState, commands: readonly Command[]): SimEvent[]
   if (minuteOfDay === 0) deliverOrders(state);
   updateCustomers(state, events);
   simulateArrivals(state, events);
+  if (minuteOfDay === TICKS_PER_DAY - 1) closeShop(state, events);
 
   state.tick += 1;
   if (state.tick % TICKS_PER_DAY === 0) endDay(state, events);

@@ -255,7 +255,13 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
     camera.y = pointer.y - before.y * scale;
     clampCamera();
   };
+  const clearHover = () => {
+    if (hoveredId === null) return;
+    hoveredId = null;
+    hoverListener(null, 0, 0);
+  };
   app.canvas.addEventListener('wheel', onWheel, { passive: false });
+  app.canvas.addEventListener('pointerleave', clearHover);
   app.renderer.on('resize', clampCamera);
   app.ticker.add(draw);
 
@@ -275,12 +281,15 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
         receivedAt: performance.now(),
         agents: new Map(agents.map((agent) => [agent.id, agent])),
       };
+      // The hovered customer walked out of the shop: drop the tooltip.
+      if (hoveredId !== null && !latest.agents.has(hoveredId)) clearHover();
     },
     onHover(listener) {
       hoverListener = listener;
     },
     destroy() {
       app.canvas.removeEventListener('wheel', onWheel);
+      app.canvas.removeEventListener('pointerleave', clearHover);
       tilemapLayer.cacheAsTexture(false);
       app.destroy({ removeView: true }, { children: true, texture: true, textureSource: true });
     },

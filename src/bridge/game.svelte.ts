@@ -20,9 +20,12 @@ export type Notice =
   | { type: 'GAME_SAVED'; slot: SaveSlot }
   | { type: 'SAVE_FAILED' }
   | { type: 'LOAD_FAILED' }
-  | { type: 'SIMULATION_FAILED' };
+  | { type: 'SIMULATION_FAILED' }
+  | { type: 'WORLD_FAILED' };
 
 const NOTICE_MS = 4000;
+/** How often the tooltip refreshes while the cursor rests on the same agent. */
+const HOVER_REFRESH_MS = 500;
 const MAX_NOTICES = 4;
 
 /** Worker messages and applied UI snapshots, read by the dev overlay (PLAN section 8). */
@@ -65,7 +68,7 @@ class GameStore {
   #renderer: WorldRenderer | null = null;
   #world: WorldView | null = null;
   #lastFrame: ArrayBuffer | null = null;
-  #hoverRequest: { agentId: number; x: number; y: number } | null = null;
+  #hoverRequest: { agentId: number; x: number; y: number; requestedAt: number } | null = null;
 
   #send: SimWorker['send'] = (message) => {
     if (!this.#worker) {
@@ -150,16 +153,19 @@ class GameStore {
   /** Draws the world into `host`; returns the cleanup for when the host leaves the page. */
   attachWorld = (host: HTMLElement) => {
     let detached = false;
-    void createWorldRenderer(host).then((renderer) => {
-      if (detached) {
-        renderer.destroy();
-        return;
-      }
-      this.#renderer = renderer;
-      if (this.#world) renderer.setWorld(this.#world);
-      if (this.#lastFrame) renderer.pushFrame(this.#lastFrame);
-      renderer.onHover(this.#hover);
-    });
+    createWorldRenderer(host)
+      .then((renderer) => {
+        if (detached) {
+          renderer.destroy();
+          return;
+        }
+        this.#renderer = renderer;
+        if (this.#world) renderer.setWorld(this.#world);
+        if (this.#lastFrame) renderer.pushFrame(this.#lastFrame);
+        renderer.onHover(this.#hover);
+      })
+      // e.g. WebGL unavailable: the rest of the game keeps working without the world view.
+      .catch(() => this.#notify({ type: 'WORLD_FAILED' }));
     return () => {
       detached = true;
       this.#renderer?.destroy();
@@ -174,12 +180,11 @@ class GameStore {
       this.hovered = null;
       return;
     }
-    const sameAgent = this.#hoverRequest?.agentId === agentId;
-    this.#hoverRequest = { agentId, x, y };
-    if (!sameAgent) {
-      this.#send({ type: 'REQUEST_AGENT_INFO', agentId });
-      return;
-    }
+    const previous = this.#hoverRequest;
+    const now = performance.now();
+    const stale = previous?.agentId !== agentId || now - previous.requestedAt >= HOVER_REFRESH_MS;
+    this.#hoverRequest = { agentId, x, y, requestedAt: stale ? now : previous.requestedAt };
+    if (stale) this.#send({ type: 'REQUEST_AGENT_INFO', agentId });
     if (this.hovered) this.hovered = { ...this.hovered, x, y };
   };
 

@@ -100,6 +100,7 @@ export const id = {
     saved: (slot: string) => `Tersimpan di ${slot}`,
     saveFailed: 'Gagal menyimpan permainan',
     loadFailed: 'Save tidak bisa dimuat',
+    worldFailed: 'Dunia toko tidak bisa ditampilkan di browser ini. Panel stok tetap bisa dipakai.',
     simulationFailed: 'Simulasi berhenti karena kesalahan. Muat simpanan terakhir dari menu.',
     dismiss: 'Tutup',
   },

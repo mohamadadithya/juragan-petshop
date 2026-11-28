@@ -3,8 +3,8 @@ import { step, type GameState, type SimEvent } from '@/sim';
 import { config } from '@/sim/config';
 import { TICKS_PER_DAY } from '@/sim/core/time';
 import { customerName } from '@/sim/content/names';
-import { renderAgents, spawnCustomer, updateCustomers } from '@/sim/systems/agents';
-import { tileIndex } from '@/sim/world/layout';
+import { closeShop, renderAgents, spawnCustomer, updateCustomers } from '@/sim/systems/agents';
+import { tileIndex, tileX, tileY } from '@/sim/world/layout';
 import { expectAgentsOnWalkableTiles, fillShelves, newGame } from './helpers';
 
 /** Moves only the agents one tick: no random arrivals, deliveries or closing. */
@@ -163,5 +163,97 @@ describe('renderAgents', () => {
     const owner = renderAgents(state).find((agent) => agent.kind === 'owner');
     expect(owner).toMatchObject({ id: 0, state: 'IDLE' });
     expect(tileIndex(state.layout, owner?.x ?? -1, owner?.y ?? -1)).toBe(state.layout.cashier);
+  });
+});
+
+describe('review fixes', () => {
+  it('books closing-time sales on the closing day, keeping the ledger in tick order', () => {
+    const state = newGame();
+    fillShelves(state, 50);
+    while (state.tick < TICKS_PER_DAY - 1) step(state, []);
+    const customer = spawnCustomer(state, {
+      wishlist: [0],
+      sensitivity: 1.5,
+      patience: 8,
+      serviceMinutes: 1,
+    });
+    customer.basket = [0];
+    customer.wishlist = [];
+    customer.state = 'QUEUING';
+    const events = step(state, []);
+    const ticks = state.ledger.map((entry) => entry.tick);
+    expect(ticks).toEqual([...ticks].sort((a, b) => a - b));
+    const report = events.find((event) => event.type === 'DAY_ENDED');
+    expect(report?.type === 'DAY_ENDED' && report.report.revenue).toBeGreaterThan(0);
+    expect(
+      state.ledger
+        .filter((entry) => entry.kind === 'SALE')
+        .every((entry) => entry.tick < TICKS_PER_DAY),
+    ).toBe(true);
+  });
+
+  it('counts the satisfaction of customers sent home empty-handed at closing', () => {
+    const state = newGame();
+    const customer = spawnCustomer(state, {
+      wishlist: [1, 2],
+      sensitivity: 1.5,
+      patience: 8,
+      serviceMinutes: 1,
+    });
+    customer.wishlist = [2];
+    customer.state = 'BROWSING';
+    const before = state.today.satisfactionCount;
+    closeShop(state, []);
+    expect(state.today.satisfactionCount).toBe(before + 1);
+    expect(state.customers).toHaveLength(0);
+  });
+
+  it('settles every agent at once when the tab is hidden, so the two models never share the cashier', () => {
+    const state = newGame();
+    fillShelves(state, 20);
+    const queued = spawnCustomer(state, {
+      wishlist: [0],
+      sensitivity: 1.5,
+      patience: 8,
+      serviceMinutes: 1,
+    });
+    queued.basket = [0];
+    queued.wishlist = [];
+    queued.state = 'QUEUING';
+    spawnCustomer(state, { wishlist: [1, 2], sensitivity: 1.5, patience: 8, serviceMinutes: 1 });
+
+    const events = step(state, [{ type: 'SET_CUSTOMER_MODE', mode: 'aggregate' }]);
+    expect(state.customers).toHaveLength(0);
+    expect(events.some((event) => event.type === 'SALE')).toBe(true);
+    expect(state.today.customersBought).toBeGreaterThanOrEqual(1);
+  });
+
+  it('keeps walking forward when patience runs out between two queue slots', () => {
+    const state = newGame();
+    fillShelves(state, 20);
+    const { queue } = state.layout;
+    const customer = spawnCustomer(state, {
+      wishlist: [0],
+      sensitivity: 1.5,
+      patience: 3,
+      serviceMinutes: 1,
+    });
+    customer.basket = [0];
+    customer.wishlist = [];
+    customer.state = 'QUEUING';
+    customer.path = [queue[2] ?? -1, queue[1] ?? -1, queue[0] ?? -1];
+    customer.step = 0;
+    customer.progress = 0;
+    state.tick = 200;
+    customer.waitingSinceTick = 100;
+    state.cashierFreeAtTick = 1_000_000;
+
+    tickAgents(state);
+    expect(state.customers[0]?.state).toBe('LEAVING_ANGRY');
+    const agent = renderAgents(state).find((item) => item.id === customer.id);
+    const from = { x: tileX(state.layout, queue[2] ?? -1), y: tileY(state.layout, queue[2] ?? -1) };
+    const to = { x: tileX(state.layout, queue[1] ?? -1), y: tileY(state.layout, queue[1] ?? -1) };
+    expect(agent?.x).toBeCloseTo((from.x + to.x) / 2);
+    expect(agent?.y).toBeCloseTo((from.y + to.y) / 2);
   });
 });

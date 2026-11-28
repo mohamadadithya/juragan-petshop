@@ -3,7 +3,8 @@ import { products, type ProductDefinition } from './content/products';
 import { itemAt } from './core/array';
 import { record } from './core/ledger';
 import { dayOf, isClosed } from './core/time';
-import type { CustomerMode, GameState, ProductStock } from './core/types';
+import type { CustomerMode, GameState, ProductStock, SimEvent } from './core/types';
+import { settleAllAgents } from './systems/agents';
 import { packCost, packsThatFit } from './systems/inventory';
 
 // productId is a plain string: commands come from the UI and are validated here.
@@ -63,16 +64,28 @@ function setPrice(
 
 const CUSTOMER_MODES: readonly CustomerMode[] = ['agents', 'aggregate'];
 
-function setCustomerMode(state: GameState, mode: CustomerMode): RejectionReason | null {
+function setCustomerMode(
+  state: GameState,
+  mode: CustomerMode,
+  events: SimEvent[],
+): RejectionReason | null {
   if (!CUSTOMER_MODES.includes(mode)) return 'INVALID_MODE';
+  if (mode === 'aggregate' && state.customerMode === 'agents') settleAllAgents(state, events);
   state.customerMode = mode;
   return null;
 }
 
-/** Validates and applies one command; returns why it was rejected, or null on success. */
-export function applyCommand(state: GameState, command: Command): RejectionReason | null {
+/**
+ * Validates and applies one command; returns why it was rejected, or null on success.
+ * Events the command causes (e.g. sales when agents are settled) go into `events`.
+ */
+export function applyCommand(
+  state: GameState,
+  command: Command,
+  events: SimEvent[] = [],
+): RejectionReason | null {
   if (state.status !== 'running') return 'GAME_OVER';
-  if (command.type === 'SET_CUSTOMER_MODE') return setCustomerMode(state, command.mode);
+  if (command.type === 'SET_CUSTOMER_MODE') return setCustomerMode(state, command.mode, events);
   const index = products.findIndex((product) => product.id === command.productId);
   if (index < 0) return 'UNKNOWN_PRODUCT';
   const product = itemAt(products, index);

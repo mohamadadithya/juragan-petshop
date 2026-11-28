@@ -13,7 +13,7 @@ import type {
 } from '../core/types';
 import { tileX, tileY } from '../world/layout';
 import { findPath } from '../world/pathfinding';
-import { addSatisfaction, checkout, judgeItem, leaveAngry } from './customers';
+import { addSatisfaction, checkout, judgeItem, leaveAngry, settleInstantly } from './customers';
 
 // Customers as walking agents (PLAN section 7).
 
@@ -36,9 +36,15 @@ function shelfAccess(state: GameState, productIndex: number): number {
 
 function walkTo(state: GameState, customer: Customer, target: number): void {
   const from = currentTile(customer);
-  customer.path = [...(findPath(state.layout, from, target) ?? [from])];
+  const next = customer.path[customer.step + 1];
+  // Mid-step: finish the step towards `next` first, so the agent never jumps back on screen.
+  if (customer.progress > 0 && next !== undefined) {
+    customer.path = [from, ...(findPath(state.layout, next, target) ?? [next])];
+  } else {
+    customer.path = [...(findPath(state.layout, from, target) ?? [from])];
+    customer.progress = 0;
+  }
   customer.step = 0;
-  customer.progress = 0;
 }
 
 function facingBetween(state: GameState, from: number, to: number): Facing {
@@ -196,14 +202,36 @@ export function updateCustomers(state: GameState, events: SimEvent[]): void {
 }
 
 /**
- * Closing time: customers who still carry items pay at once, the others go home.
+ * Last minute of the day: customers who still carry items pay at once, the others go home.
+ * Runs before the tick advances, so these sales belong to the closing day.
  * shortcut: closing ignores cashier capacity; add a "last call" if late crowds become a problem.
  */
 export function closeShop(state: GameState, events: SimEvent[]): void {
   for (const customer of state.customers) {
-    if (LEAVING_STATES.has(customer.state) || customer.basket.length === 0) continue;
+    if (LEAVING_STATES.has(customer.state)) continue;
     const visited = customer.wishCount - customer.wishlist.length;
-    checkout(state, customer.basket, customer.score / visited, events);
+    if (customer.basket.length > 0) {
+      checkout(state, customer.basket, customer.score / visited, events);
+    } else if (visited > 0) {
+      addSatisfaction(state, customer.score / visited);
+    }
+  }
+  state.customers = [];
+}
+
+/**
+ * Switching to the aggregate model: every agent in the shop finishes its visit at once by the
+ * aggregate rule, so agents and instant visits never wait on the same cashier.
+ */
+export function settleAllAgents(state: GameState, events: SimEvent[]): void {
+  for (const customer of state.customers) {
+    if (LEAVING_STATES.has(customer.state)) continue;
+    // Payment already counted from the cashier's point of view: serve it now.
+    if (customer.state === 'PAYING') {
+      checkout(state, customer.basket, customer.score / customer.wishCount, events);
+      continue;
+    }
+    settleInstantly(state, { ...customer, customerId: customer.id }, events);
   }
   state.customers = [];
 }

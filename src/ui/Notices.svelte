@@ -20,6 +20,8 @@
         return id.notices.loadFailed;
       case 'SIMULATION_FAILED':
         return id.notices.simulationFailed;
+      case 'WORLD_FAILED':
+        return id.notices.worldFailed;
     }
   }
 

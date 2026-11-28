@@ -132,34 +132,43 @@ export function leaveAngry(
   });
 }
 
-/** Aggregate mode: one whole visit in a single tick, with the cashier modelled as a queue. */
-function visitInstantly(
-  state: GameState,
-  profile: CustomerProfile,
-  customerId: number,
-  events: SimEvent[],
-): void {
-  state.today.customersArrived += 1;
-  const basket: number[] = [];
-  let score = 0;
-  for (const index of profile.wishlist) {
-    const outcome = judgeItem(state, index, profile.sensitivity, events);
+export interface InstantVisit {
+  customerId: number;
+  /** Products still to look at; judged now. */
+  wishlist: readonly number[];
+  basket: number[];
+  score: number;
+  wishCount: number;
+  sensitivity: number;
+  patience: number;
+  serviceMinutes: number;
+}
+
+/**
+ * The aggregate model's rule for the rest of a visit, all in this tick: look at the remaining
+ * shelves, then pay or leave angry, with the cashier modelled as a queue in time.
+ */
+export function settleInstantly(state: GameState, visit: InstantVisit, events: SimEvent[]): void {
+  const basket = [...visit.basket];
+  let { score } = visit;
+  for (const index of visit.wishlist) {
+    const outcome = judgeItem(state, index, visit.sensitivity, events);
     score += config.satisfaction[outcome];
     if (outcome === 'bought') basket.push(index);
   }
-  const satisfaction = score / profile.wishlist.length;
+  const satisfaction = score / visit.wishCount;
   if (basket.length === 0) {
     addSatisfaction(state, satisfaction);
     return;
   }
   const serviceStart = Math.max(state.tick, state.cashierFreeAtTick);
-  if (serviceStart - state.tick > profile.patience) {
-    leaveAngry(state, customerId, basket, events);
+  if (serviceStart - state.tick > visit.patience) {
+    leaveAngry(state, visit.customerId, basket, events);
     return;
   }
   // Agents take one step up to the counter between customers; the cashier waits meanwhile.
   const stepUpMinutes = 1 / config.customers.walkTilesPerTick;
-  state.cashierFreeAtTick = serviceStart + profile.serviceMinutes + stepUpMinutes;
+  state.cashierFreeAtTick = serviceStart + visit.serviceMinutes + stepUpMinutes;
   checkout(state, basket, satisfaction, events);
 }
 
@@ -173,6 +182,17 @@ export function simulateArrivals(state: GameState, events: SimEvent[]): void {
       spawnCustomer(state, profile);
       continue;
     }
-    visitInstantly(state, profile, state.nextCustomerId++, events);
+    state.today.customersArrived += 1;
+    settleInstantly(
+      state,
+      {
+        ...profile,
+        customerId: state.nextCustomerId++,
+        basket: [],
+        score: 0,
+        wishCount: profile.wishlist.length,
+      },
+      events,
+    );
   }
 }

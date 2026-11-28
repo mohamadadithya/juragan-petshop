@@ -136,3 +136,11 @@ Arahkan kursor ke seseorang untuk melihat nama dan apa yang sedang ia lakukan.
   - Pool sprite tidak memakai ulang sprite, sehingga scene terus membesar.
   - Snapshot paksa saat toko tutup melanggar batas 4 Hz.
 - Dengan throttle CPU 4× masih ada 2 long task saat toko tutup, sama seperti di Fase 2.
+- Code review PR #3 (`/code-review high`) menemukan 7 masalah. Semuanya valid dan sudah diperbaiki; untuk masalah di sim dan worker, test ditulis lebih dulu:
+  - **Toast "Permainan sudah berakhir" setiap ganti tab setelah bangkrut.** Kini mode hanya diganti selama game masih berjalan. E2e lalu menangkap regresi dari perbaikan ini: save bangkrut tidak membuka layar game. Itu juga sudah diperbaiki dan punya test.
+  - **Penjualan saat tutup tercatat di hari berikutnya.** Pembeli kini diselesaikan di menit terakhir hari itu, sehingga ledger tetap urut tick.
+  - **Kedua mode berbagi jadwal kasir.** Saat tab disembunyikan, semua agen kini langsung diselesaikan dengan aturan agregat yang sama, jadi kedua mode tidak pernah bercampur.
+  - **Pembeli yang dipulangkan saat tutup tanpa belanjaan** kini ikut dihitung dalam kepuasan.
+  - **Agen yang kesal di tengah langkah tidak lagi meloncat mundur.**
+  - **Tooltip** dibersihkan saat agen keluar atau kursor meninggalkan canvas, dan diperbarui tiap 500 ms.
+  - **Renderer yang gagal mulai** (misalnya tanpa WebGL) memunculkan notice; panel stok tetap bisa dipakai.

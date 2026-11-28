@@ -257,6 +257,19 @@ describe('sim loop', () => {
     expect(countAgents(release)).toBeLessThan(50);
   });
 
+  it('switches tabs on a bankrupt game without rejected-command notices', () => {
+    const state = createGame({ seed: 3, ownerName: 'Sari', shopName: 'Toko Sari' });
+    state.status = 'bankrupt';
+    const world = setup();
+    world.send({ type: 'INIT', game: { kind: 'load', file: encodeSave(state, 0).file } });
+    expect(lastSnapshot(world).snapshot.status).toBe('bankrupt');
+    world.send({ type: 'VISIBILITY', visible: false });
+    world.send({ type: 'VISIBILITY', visible: true });
+    world.advance(1_000);
+    const events = world.ofType('EVENTS').flatMap((message) => message.events);
+    expect(events.filter((event) => event.type === 'COMMAND_REJECTED')).toEqual([]);
+  });
+
   it('rejects a save it cannot decode without starting a game', () => {
     const world = setup();
     world.send({ type: 'INIT', game: { kind: 'load', file: '{"broken":true}' } });
