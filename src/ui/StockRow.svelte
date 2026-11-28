@@ -42,7 +42,12 @@
 
 <li class="row" data-testid={`stock-${product.productId}`}>
   <div class="head">
-    <strong>{name}</strong>
+    <span class="title">
+      {#if game.productIcons[product.productId]}
+        <img class="icon" src={game.productIcons[product.productId]} alt="" />
+      {/if}
+      <strong>{name}</strong>
+    </span>
     <span class="muted number amounts">{amounts}</span>
   </div>
   <meter min="0" max={shelfCapacity} low={shelfCapacity * restockBelowShare} value={product.shelf}
@@ -108,6 +113,18 @@
     align-items: baseline;
     justify-content: space-between;
     gap: 0 var(--space-2);
+  }
+
+  .title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .icon {
+    width: 24px;
+    height: 24px;
+    object-fit: contain;
   }
 
   .amounts,

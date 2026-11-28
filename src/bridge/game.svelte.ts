@@ -90,6 +90,8 @@ class GameStore {
   notices = $state<{ id: number; notice: Notice }[]>([]);
   slots = $state.raw<SlotListing[]>([]);
   perf = $state.raw<PerfStats | null>(null);
+  /** Product art from the world renderer for the stock panel; empty until it is ready. */
+  productIcons = $state.raw<Partial<Record<ProductId, string>>>({});
   /** The stage just opened, shown as a milestone card until the player closes it. */
   milestone = $state<StageId | null>(null);
   /** Moving shelves while the shop is closed; `selected` is the shelf picked to move. */
@@ -247,6 +249,11 @@ class GameStore {
         if (this.snapshot) renderer.setShelfStock(shelfStockOf(this.snapshot));
         if (this.#lastFrame) renderer.pushFrame(this.#lastFrame);
         renderer.onHover(this.#hover);
+        renderer
+          .productIcons()
+          .then((icons) => (this.productIcons = icons))
+          // Icons are decoration: the stock panel works without them.
+          .catch(() => {});
         renderer.onTileClick(this.#clickTile);
         this.#showLayoutEdit();
       })
