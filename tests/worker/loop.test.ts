@@ -195,6 +195,20 @@ describe('sim loop', () => {
     expect(layout?.world.shelves).toHaveLength(5);
   });
 
+  it('sends the world again after a renovation changes the map', () => {
+    const state = createGame({ seed: 9, ownerName: 'Sari', shopName: 'Toko Sari' });
+    state.cumulativeRevenue = 50_000_000;
+    state.reputation = 70;
+    state.money = 10_000_000;
+    const world = setup();
+    world.send({ type: 'INIT', game: { kind: 'load', file: encodeSave(state, 0).file } });
+    world.send({ type: 'COMMAND', command: { type: 'BUY_UPGRADE' } });
+    const layouts = world.ofType('WORLD_LAYOUT');
+    expect(layouts).toHaveLength(2);
+    expect(layouts[0]?.world.shelves).toHaveLength(5);
+    expect(layouts[1]?.world.shelves).toHaveLength(9);
+  });
+
   it('sends render frames at most 20 times per second, as transferable buffers', () => {
     const world = setup();
     world.send(NEW_GAME);

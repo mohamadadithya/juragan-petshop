@@ -7,9 +7,32 @@ import {
   mix,
   project,
   shades,
+  tileAt,
   tileCentre,
+  unproject,
 } from '@/render/iso';
 import type { WorldView } from '@/worker/protocol';
+
+describe('picking a tile', () => {
+  it('unprojects screen points back onto the grid', () => {
+    for (const [x, y] of [
+      [0, 0],
+      [3, 5],
+      [2.5, 0.25],
+    ] as const) {
+      expect(unproject(project(x, y)).x).toBeCloseTo(x);
+      expect(unproject(project(x, y)).y).toBeCloseTo(y);
+    }
+  });
+
+  it('finds the tile under a point, and -1 outside the world', () => {
+    const world = { width: 24, height: 16 };
+    expect(tileAt(world, tileCentre(3, 5))).toBe(5 * 24 + 3);
+    expect(tileAt(world, project(-1, 0))).toBe(-1);
+    expect(tileAt(world, tileCentre(23, 15))).toBe(15 * 24 + 23);
+    expect(tileAt(world, tileCentre(24, 0))).toBe(-1);
+  });
+});
 
 describe('isometric projection', () => {
   it('maps grid corners to a 2:1 diamond grid', () => {

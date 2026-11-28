@@ -18,6 +18,7 @@ const GROUND: Record<TileKind, number> = {
   CASHIER: 0xeadbc2,
   QUEUE: 0xe9d6b6,
   WAREHOUSE: 0xe0d6c6,
+  STAFF_FLOOR: 0xe7ddcd,
   // A soft mat where staff rest.
   BREAK: 0xcfe3cf,
 };
@@ -51,7 +52,7 @@ const SHELF_SLOTS = [0, 1].flatMap((layer) =>
   [0.62, 0.3].flatMap((row) => [0.22, 0.5, 0.78].map((column) => ({ layer, row, column }))),
 );
 export const GOODS_SLOTS = SHELF_SLOTS.length;
-const SIGN = { width: 60, height: 24, radius: 4, fill: 0xfffaf0, lift: 6 };
+const SIGN = { width: 60, height: 24, radius: 4, fill: 0xfffaf0, lift: 16 };
 const EMPTY_STOCK_COLOR = 0xc0392b;
 
 export interface Scenery {

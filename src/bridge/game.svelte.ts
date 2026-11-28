@@ -1,4 +1,12 @@
-import type { Command, DayReport, NameRuleViolation, SimEvent, UiSnapshot } from '../sim';
+import type {
+  Command,
+  DayReport,
+  NameRuleViolation,
+  ProductId,
+  SimEvent,
+  StageId,
+  UiSnapshot,
+} from '../sim';
 import { listSaves, readSave, writeSave, type SlotListing } from '../persistence/saves';
 import {
   createWorldRenderer,
@@ -20,7 +28,7 @@ import { createSimWorker, type SimWorker } from './worker';
 export type PlaySpeed = Exclude<Speed, 0>;
 
 export type Notice =
-  | Extract<SimEvent, { type: 'STOCK_OUT' | 'COMMAND_REJECTED' | 'BANKRUPT' }>
+  | Extract<SimEvent, { type: 'STOCK_OUT' | 'COMMAND_REJECTED' | 'BANKRUPT' | 'STAGE_AVAILABLE' }>
   | { type: 'CUSTOMERS_LEFT_ANGRY'; names: string[] }
   | { type: 'GAME_SAVED'; slot: SaveSlot }
   | { type: 'SAVE_FAILED' }
@@ -60,7 +68,8 @@ function noticesFrom(events: readonly SimEvent[]): Notice[] {
     if (
       event.type === 'STOCK_OUT' ||
       event.type === 'COMMAND_REJECTED' ||
-      event.type === 'BANKRUPT'
+      event.type === 'BANKRUPT' ||
+      event.type === 'STAGE_AVAILABLE'
     ) {
       notices.push(event);
     }
@@ -79,6 +88,10 @@ class GameStore {
   notices = $state<{ id: number; notice: Notice }[]>([]);
   slots = $state.raw<SlotListing[]>([]);
   perf = $state.raw<PerfStats | null>(null);
+  /** The stage just opened, shown as a milestone card until the player closes it. */
+  milestone = $state<StageId | null>(null);
+  /** Moving shelves while the shop is closed; `selected` is the shelf picked to move. */
+  layoutEdit = $state.raw<{ selected: ProductId | null } | null>(null);
   /** Agent under the cursor, with the screen position for its tooltip. */
   hovered = $state.raw<{ info: AgentInfo; x: number; y: number } | null>(null);
 
@@ -127,6 +140,13 @@ class GameStore {
         counters.uiUpdates += 1;
         this.snapshot = message.snapshot;
         this.#renderer?.setShelfStock(shelfStockOf(message.snapshot));
+        // Shelves can only move while the shop is closed.
+        if (
+          this.layoutEdit &&
+          (message.snapshot.phase === 'open' || !message.snapshot.canEditLayout)
+        ) {
+          this.stopLayoutEdit();
+        }
         // The bridge owns the speed: snapshots already in flight must not undo a click.
         // The worker only changes it itself when the shop closes (DAY_REPORT, below).
         if (this.#starting) this.speed = message.speed;
@@ -136,6 +156,9 @@ class GameStore {
         return;
       case 'EVENTS':
         for (const notice of noticesFrom(message.events)) this.#notify(notice);
+        for (const event of message.events) {
+          if (event.type === 'STAGE_UNLOCKED') this.milestone = event.stage;
+        }
         return;
       case 'DAY_REPORT':
         this.report = message.report;
@@ -158,6 +181,7 @@ class GameStore {
       case 'WORLD_LAYOUT':
         this.#world = message.world;
         this.#renderer?.setWorld(message.world);
+        this.#showLayoutEdit();
         return;
       case 'RENDER_FRAME':
         this.#lastFrame = message.buffer;
@@ -216,6 +240,8 @@ class GameStore {
         if (this.snapshot) renderer.setShelfStock(shelfStockOf(this.snapshot));
         if (this.#lastFrame) renderer.pushFrame(this.#lastFrame);
         renderer.onHover(this.#hover);
+        renderer.onTileClick(this.#clickTile);
+        this.#showLayoutEdit();
       })
       // e.g. WebGL unavailable: the rest of the game keeps working without the world view.
       .catch(() => this.#notify({ type: 'WORLD_FAILED' }));
@@ -245,6 +271,37 @@ class GameStore {
     this.#hoverRequest = { agentId, x, y, requestedAt: stale ? now : previous.requestedAt };
     if (stale) this.#send({ type: 'REQUEST_AGENT_INFO', agentId });
     if (this.hovered) this.hovered = { ...this.hovered, x, y };
+  };
+
+  startLayoutEdit = () => {
+    this.layoutEdit = { selected: null };
+    this.#showLayoutEdit();
+  };
+
+  stopLayoutEdit = () => {
+    this.layoutEdit = null;
+    this.#showLayoutEdit();
+  };
+
+  dismissMilestone = () => (this.milestone = null);
+
+  #showLayoutEdit() {
+    const selected = this.layoutEdit?.selected;
+    const tile = this.#world?.shelves.find((shelf) => shelf.productId === selected)?.tile ?? null;
+    this.#renderer?.setLayoutEdit(this.layoutEdit ? { selectedTile: tile } : null);
+  }
+
+  /** Click a shelf to pick it, then a floor tile to move it there; the sim validates the move. */
+  #clickTile = (tile: number) => {
+    if (!this.layoutEdit) return;
+    const shelf = this.#world?.shelves.find((item) => item.tile === tile);
+    if (shelf) {
+      this.layoutEdit = { selected: shelf.productId };
+    } else if (this.layoutEdit.selected) {
+      this.sendCommand({ type: 'PLACE_FURNITURE', productId: this.layoutEdit.selected, tile });
+      this.layoutEdit = { selected: null };
+    }
+    this.#showLayoutEdit();
   };
 
   /** Dev builds only (the worker ignores it otherwise): keep a fixed crowd for measurements. */
@@ -311,6 +368,8 @@ class GameStore {
   };
 
   quitToMenu = () => {
+    this.layoutEdit = null;
+    this.milestone = null;
     // The menu lists and loads saves: the autosave must be written first.
     this.#flushAutosave();
     this.#send({ type: 'SET_SPEED', speed: 0 });

@@ -1,7 +1,16 @@
-import { Application, Container, Sprite, type FederatedPointerEvent, type Graphics } from 'pixi.js';
+import { Application, Container, Graphics, Sprite, type FederatedPointerEvent } from 'pixi.js';
 import type { ProductId, RenderAgent } from '../sim';
 import { decodeRenderFrame, type WorldView } from '../worker/protocol';
-import { clampAxis, depthOf, goodsShown, ISO_TILE, project, tileCentre } from './iso';
+import {
+  clampAxis,
+  depthOf,
+  diamond,
+  goodsShown,
+  ISO_TILE,
+  project,
+  tileAt,
+  tileCentre,
+} from './iso';
 import { createPlayback } from './playback';
 import { createScenery, drawGround, GOODS_SLOTS, setStockLabel, type Scenery } from './scenery';
 import { createAgentTextures, type AgentTextures, type BodyView } from './textures';
@@ -58,6 +67,14 @@ export interface ShelfStock {
   capacity: number;
 }
 
+/** Moving shelves (PLAN section 6): the picked shelf, or null before one is picked. */
+export interface LayoutEdit {
+  selectedTile: number | null;
+}
+
+/** Colour of the layout-edit marks on the ground. */
+const MARK_COLOR = 0xe8833a;
+
 export interface WorldRenderer {
   setWorld(world: WorldView): void;
   /** Shows as many packs on each shelf as its stock allows; an empty shelf looks empty. */
@@ -66,6 +83,10 @@ export interface WorldRenderer {
   setInsets(insets: Insets): void;
   pushFrame(buffer: ArrayBuffer): void;
   onHover(listener: HoverListener): void;
+  /** Layout editing on or off: marks the picked shelf and the tile under the cursor. */
+  setLayoutEdit(edit: LayoutEdit | null): void;
+  /** Clicks (not drags) on a tile while editing the layout. */
+  onTileClick(listener: (tile: number) => void): void;
   destroy(): void;
 }
 
@@ -115,8 +136,10 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
 
   const camera = new Container();
   const groundLayer = new Container();
+  const markLayer = new Graphics();
   const sortedLayer = new Container({ sortableChildren: true });
-  camera.addChild(groundLayer, sortedLayer);
+  // Layout-edit marks on top, so a picked shelf stays visible under its own block.
+  camera.addChild(groundLayer, sortedLayer, markLayer);
   app.stage.addChild(camera);
   app.stage.eventMode = 'static';
   app.stage.hitArea = app.screen;
@@ -135,6 +158,10 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
   /** The frame drawn last, for hover. */
   let shown: Frame | null = null;
   let hoverListener: HoverListener = () => {};
+  let tileClickListener: (tile: number) => void = () => {};
+  let layoutEdit: LayoutEdit | null = null;
+  /** Tile under the cursor while editing the layout, -1 for none. */
+  let pointedTile = -1;
   let hoveredId: number | null = null;
   let dragFrom: { x: number; y: number; pressX: number; pressY: number } | null = null;
   let insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
@@ -303,6 +330,20 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
     return front?.id ?? null;
   }
 
+  function drawMarks(): void {
+    markLayer.clear();
+    if (!layoutEdit || !world) return;
+    const { width } = world;
+    const mark = (tile: number) => diamond(tile % width, Math.floor(tile / width));
+    if (layoutEdit.selectedTile !== null) {
+      markLayer.poly(mark(layoutEdit.selectedTile)).fill({ color: MARK_COLOR, alpha: 0.35 });
+    }
+    if (pointedTile >= 0) markLayer.poly(mark(pointedTile)).stroke({ color: MARK_COLOR, width: 2 });
+  }
+
+  const tileUnder = (event: FederatedPointerEvent) =>
+    world ? tileAt(world, camera.toLocal(event.global)) : -1;
+
   const clearHover = () => {
     if (hoveredId === null) return;
     hoveredId = null;
@@ -317,7 +358,16 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
       pressY: event.global.y,
     };
   });
-  app.stage.on('pointerup', () => (dragFrom = null));
+  app.stage.on('pointerup', (event: FederatedPointerEvent) => {
+    const clicked =
+      dragFrom !== null &&
+      Math.hypot(event.global.x - dragFrom.pressX, event.global.y - dragFrom.pressY) <=
+        DRAG_THRESHOLD;
+    dragFrom = null;
+    if (!clicked || !layoutEdit) return;
+    const tile = tileUnder(event);
+    if (tile >= 0) tileClickListener(tile);
+  });
   app.stage.on('pointerupoutside', () => (dragFrom = null));
   app.stage.on('pointermove', (event: FederatedPointerEvent) => {
     const travelled = dragFrom
@@ -327,6 +377,13 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
       camera.position.set(event.global.x - dragFrom.x, event.global.y - dragFrom.y);
       cameraMoved = true;
       clampCamera();
+    }
+    if (layoutEdit) {
+      const tile = tileUnder(event);
+      if (tile !== pointedTile) {
+        pointedTile = tile;
+        drawMarks();
+      }
     }
     const id = agentAt(event.global.x, event.global.y);
     if (id === null && hoveredId === null) return;
@@ -364,6 +421,7 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
       scenery = createScenery(next, textures.products, sharpResolution);
       sortedLayer.addChild(...scenery.objects);
       showShelfStock();
+      drawMarks();
       fitCamera();
     },
     setInsets(next) {
@@ -383,6 +441,14 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
     },
     onHover(listener) {
       hoverListener = listener;
+    },
+    setLayoutEdit(edit) {
+      layoutEdit = edit;
+      if (!edit) pointedTile = -1;
+      drawMarks();
+    },
+    onTileClick(listener) {
+      tileClickListener = listener;
     },
     destroy() {
       app.canvas.removeEventListener('wheel', onWheel);

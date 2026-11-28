@@ -1,9 +1,11 @@
 <script lang="ts">
   import { game } from '../bridge/game.svelte';
   import BankruptDialog from './BankruptDialog.svelte';
+  import BusinessPanel from './BusinessPanel.svelte';
   import ClosedShopCard from './ClosedShopCard.svelte';
   import DayReportCard from './DayReportCard.svelte';
   import Hud from './Hud.svelte';
+  import MilestoneCard from './MilestoneCard.svelte';
   import SaveDialog from './SaveDialog.svelte';
   import type { SidePanel } from './sidePanel';
   import StaffPanel from './StaffPanel.svelte';
@@ -69,8 +71,10 @@
       >
         {#if panel === 'stock'}
           <StockPanel {snapshot} />
-        {:else}
+        {:else if panel === 'staff'}
           <StaffPanel {snapshot} />
+        {:else}
+          <BusinessPanel {snapshot} />
         {/if}
       </aside>
     {/if}
@@ -85,7 +89,11 @@
       <div class="report-layer">
         <DayReportCard report={game.report} />
       </div>
-    {:else if game.closed}
+    {:else if game.milestone}
+      <div class="report-layer">
+        <MilestoneCard stage={game.milestone} />
+      </div>
+    {:else if game.closed && !game.layoutEdit}
       <div class="report-layer">
         <ClosedShopCard {snapshot} />
       </div>

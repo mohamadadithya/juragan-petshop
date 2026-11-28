@@ -43,6 +43,7 @@ const greedyBankruptDay = medianOf(runs.greedy, bankruptDay);
 // The queue only exists for walking agents, so this band is measured in agent mode (PLAN section 10).
 const fairAngryPercent = medianOf(runAllSeeds(bots.fair, 'agents'), angryPercent);
 const fairMoney = medianOf(runs.fair, finalMoney);
+const fairShopDay = medianOf(runs.fair, (run) => run.stageDays.shop ?? NEVER);
 const cheapMoney = medianOf(runs.cheap, finalMoney);
 
 const checks = [
@@ -80,6 +81,13 @@ const checks = [
     target: '5-15',
     value: Number(fairAngryPercent.toFixed(1)),
     pass: fairAngryPercent >= 5 && fairAngryPercent <= 15,
+  },
+  {
+    kpi: 'Shop opened on day',
+    bot: 'fair',
+    target: '8-14',
+    value: fairShopDay,
+    pass: fairShopDay >= 8 && fairShopDay <= 14,
   },
   {
     kpi: `Money on day ${DAYS}: cheap < fair`,

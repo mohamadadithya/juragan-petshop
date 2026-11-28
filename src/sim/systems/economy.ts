@@ -3,6 +3,7 @@ import { record } from '../core/ledger';
 import { dayOf } from '../core/time';
 import type { DailyStats, DayReport, GameState, SimEvent } from '../core/types';
 import { drawCandidates, employeesOf, payWage } from './people';
+import { announceNextStage } from './progression';
 import { applyDailyReputation } from './reputation';
 import { resetStaffForNight } from './staff';
 
@@ -36,6 +37,7 @@ export function endDay(state: GameState, events: SimEvent[]): void {
   const wages = today.wages.reduce((sum, payment) => sum + payment.amount, 0);
 
   const reputationChange = applyDailyReputation(state);
+  announceNextStage(state, events);
   state.negativeDayStreak = state.money < 0 ? state.negativeDayStreak + 1 : 0;
 
   const report: DayReport = {

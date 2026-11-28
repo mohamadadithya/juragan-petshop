@@ -7,6 +7,7 @@ import type { CustomerMode, GameState, ProductStock, SimEvent } from './core/typ
 import { settleAllAgents } from './systems/agents';
 import { packCost, packsThatFit } from './systems/inventory';
 import { renamePerson } from './systems/people';
+import { buyUpgrade, isProductUnlocked, placeFurniture } from './systems/progression';
 import { fireStaff, hireStaff } from './systems/staff';
 
 // productId is a plain string: commands come from the UI and are validated here.
@@ -17,7 +18,11 @@ export type Command =
   | { type: 'SET_CUSTOMER_MODE'; mode: CustomerMode }
   | { type: 'HIRE_STAFF'; candidateId: string }
   | { type: 'FIRE_STAFF'; personId: string }
-  | { type: 'RENAME_PERSON'; personId: string; name: string };
+  | { type: 'RENAME_PERSON'; personId: string; name: string }
+  /** Pays the renovation to open the next stage (PLAN section 6). */
+  | { type: 'BUY_UPGRADE' }
+  /** Moves the shelf of `productId` onto `tile`. */
+  | { type: 'PLACE_FURNITURE'; productId: string; tile: number };
 
 export type RejectionReason =
   | 'GAME_OVER'
@@ -33,7 +38,14 @@ export type RejectionReason =
   | 'UNKNOWN_PERSON'
   | 'CANNOT_FIRE_OWNER'
   | 'INVALID_NAME'
-  | 'NAME_TAKEN';
+  | 'NAME_TAKEN'
+  | 'PRODUCT_LOCKED'
+  | 'MAX_STAGE'
+  | 'REQUIREMENTS_NOT_MET'
+  | 'SHOP_OPEN'
+  | 'LAYOUT_LOCKED'
+  | 'INVALID_TILE'
+  | 'PATH_BLOCKED';
 
 function buyStock(
   state: GameState,
@@ -105,9 +117,14 @@ export function applyCommand(
       return fireStaff(state, command.personId);
     case 'RENAME_PERSON':
       return renamePerson(state, command.personId, command.name);
+    case 'BUY_UPGRADE':
+      return buyUpgrade(state, events);
+    case 'PLACE_FURNITURE':
+      return placeFurniture(state, command.productId, command.tile);
   }
   const index = products.findIndex((product) => product.id === command.productId);
   if (index < 0) return 'UNKNOWN_PRODUCT';
+  if (!isProductUnlocked(state, index)) return 'PRODUCT_LOCKED';
   const product = itemAt(products, index);
   const stock = itemAt(state.inventory, index);
 
