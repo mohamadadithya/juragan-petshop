@@ -18,6 +18,8 @@
         return id.notices.saveFailed;
       case 'LOAD_FAILED':
         return id.notices.loadFailed;
+      case 'SIMULATION_FAILED':
+        return id.notices.simulationFailed;
     }
   }
 

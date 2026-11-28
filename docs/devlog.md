@@ -60,7 +60,7 @@ Belum ada peta atau pembeli yang berjalan. Itu masuk Fase 3.
 
 **Keputusan selama Fase 2**
 
-- Pesanan yang dibuat saat toko tutup tiba saat toko buka berikutnya. Sebelumnya pesanan malam baru tiba lusa. Hasil `pnpm balance` tidak berubah.
+- Pesanan yang dibuat saat toko tutup tiba saat toko buka berikutnya. Sebelumnya pesanan malam baru tiba lusa. Semua pita `pnpm balance` tetap lulus dengan median yang sama; hanya saldo hari 60 yang sedikit bergeser, karena bot yang memesan di awal hari kini menerima stok pagi itu juga (Murah −412.000 → −394.500, Wajar 76.365.000 → 78.943.500).
 - Laporan harian tidak menutupi panel stok, supaya pemain bisa memesan untuk besok sebelum membuka toko.
 - Test worker sungguhan dipisah ke project Vitest sendiri, karena emulasi web worker menimpa data coverage sim.
 
@@ -76,3 +76,13 @@ Belum ada peta atau pembeli yang berjalan. Itu masuk Fase 3.
 
 **Playtest 15 menit**
 _Belum dilakukan. Diisi setelah playtest: 3 hal paling membosankan._
+
+- Code review PR #2 (`/code-review high`) menemukan 7 masalah. Semuanya valid dan sudah diperbaiki:
+  - **Harga jual tidak bisa diubah.** Ada dua sebab:
+    - Input memakai `min="1"` dengan `step="500"`, sehingga browser menolak 30.000.
+    - Isian harga ditimpa setiap snapshot.
+    - Kini ada test e2e yang mengubah harga di 4x. Test ini gagal dengan kode lama.
+  - **Tombol "Buka toko hari N" sempat menunjukkan hari yang salah** sampai 250 ms. Snapshot kini dikirim bersamaan dengan laporan.
+  - **Menu mem-parse save penuh hanya untuk menampilkan daftar slot.** Ringkasan slot kini disimpan di key IndexedDB sendiri.
+  - **Worker yang error tidak terlihat oleh pemain.** Kini ada notice, misalnya saat memuat save yang rusak. Ada test e2e-nya.
+  - Key i18n yang tidak terpakai dihapus, dan komentar batas backlog di loop diperbaiki.

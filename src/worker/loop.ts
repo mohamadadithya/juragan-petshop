@@ -14,7 +14,7 @@ import { encodeSave } from './saveFile';
 const TICK_MS_AT_1X = 100;
 const UI_INTERVAL_MS = 250;
 const PERF_INTERVAL_MS = 1000;
-// Never catch up more than 4 real seconds at once (e.g. after the tab was frozen).
+// Backlog cap in 1x game time: at most 40 ticks are caught up at once (e.g. after the tab froze).
 const MAX_BACKLOG_MS = 4000;
 
 export interface SimLoopOptions {
@@ -92,6 +92,8 @@ export function createSimLoop({ post, now, wallClock, measurePerf }: SimLoopOpti
         post({ type: 'DAY_REPORT', report: event.report });
         speed = 0;
         accumulatorMs = 0;
+        // Skip the 4 Hz throttle once, so the report never shows next to the old day.
+        lastUiAt = Number.NEGATIVE_INFINITY;
       }
     }
   }
@@ -130,7 +132,7 @@ export function createSimLoop({ post, now, wallClock, measurePerf }: SimLoopOpti
         return;
       case 'REQUEST_SAVE':
         if (!state) return;
-        post({ type: 'SAVE_DATA', slot: message.slot, file: encodeSave(state, wallClock()) });
+        post({ type: 'SAVE_DATA', slot: message.slot, ...encodeSave(state, wallClock()) });
         return;
     }
   }

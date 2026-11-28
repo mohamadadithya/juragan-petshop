@@ -12,19 +12,27 @@ const NEW_GAME: MainToWorkerMessage = {
 
 function setup({ measurePerf = false } = {}) {
   let time = 0;
+  let frame = 0;
   const sent: WorkerToMainMessage[] = [];
+  /** Frame number in which each message of `sent` was posted. */
+  const sentInFrame: number[] = [];
   const loop = createSimLoop({
-    post: (message) => sent.push(message),
+    post: (message) => {
+      sent.push(message);
+      sentInFrame.push(frame);
+    },
     now: () => time,
     wallClock: () => 1_700_000_000_000,
     measurePerf,
   });
   return {
     sent,
+    sentInFrame,
     send: (message: MainToWorkerMessage) => loop.handle(message),
     advance(ms: number) {
       for (let elapsed = 0; elapsed < ms; elapsed += FRAME_MS) {
         time += FRAME_MS;
+        frame += 1;
         loop.runFrame();
       }
     },
@@ -92,6 +100,19 @@ describe('sim loop', () => {
     expect(lastSnapshot(world)).toMatchObject({ speed: 0, snapshot: { tick: 720 } });
   });
 
+  it('sends the next-day snapshot together with the day report', () => {
+    const world = setup();
+    world.send(NEW_GAME);
+    world.send({ type: 'SET_SPEED', speed: 4 });
+    world.advance(25_000);
+    const reportIndex = world.sent.findIndex((message) => message.type === 'DAY_REPORT');
+    const nextIndex = world.sent.findIndex(
+      (message, index) => index > reportIndex && message.type === 'UI_SNAPSHOT',
+    );
+    expect(world.sent[nextIndex]).toMatchObject({ speed: 0, snapshot: { day: 2, tick: 720 } });
+    expect(world.sentInFrame[nextIndex]).toBe(world.sentInFrame[reportIndex]);
+  });
+
   it('applies commands immediately, even while paused', () => {
     const world = setup();
     world.send(NEW_GAME);
@@ -135,6 +156,7 @@ describe('sim loop', () => {
     expect(save?.slot).toBe('slot-1');
     const file = decodeSave(save?.file ?? '');
     expect(file).toMatchObject({ savedAt: 1_700_000_000_000, tick: 80, summary: { day: 1 } });
+    expect(save?.listing).toEqual({ savedAt: file.savedAt, ...file.summary });
     expect(file.state.tick).toBe(80);
   });
 

@@ -9,7 +9,7 @@ import { runGame } from '../balance/run';
 describe('save files', () => {
   it('round-trips a 30-day game to an identical state hash', () => {
     const { state } = runGame({ seed: 11, days: 30, bot: bots.fair });
-    const text = encodeSave(state, 1_700_000_000_000);
+    const { file: text } = encodeSave(state, 1_700_000_000_000);
     const file = decodeSave(text);
     expect(hashState(file.state)).toBe(hashState(state));
     expect(file).toMatchObject({
@@ -28,7 +28,7 @@ describe('save files', () => {
 
   it('rejects saves from a newer version of the game', () => {
     const { state } = runGame({ seed: 1, days: 1, bot: bots.fair });
-    const file = JSON.parse(encodeSave(state, 0));
+    const file = JSON.parse(encodeSave(state, 0).file);
     file.schemaVersion = SCHEMA_VERSION + 1;
     expect(() => decodeSave(JSON.stringify(file))).toThrow(/newer/);
   });

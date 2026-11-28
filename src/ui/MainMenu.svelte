@@ -57,18 +57,18 @@
         <li>
           <div>
             <strong>{id.slots[entry.slot]}</strong>
-            {#if 'summary' in entry}
+            {#if entry.listing}
               <span class="muted">
-                {entry.summary.shopName} · {id.menu.slotDetail(
-                  entry.summary.day,
-                  formatRupiah(entry.summary.money),
+                {entry.listing.shopName} · {id.menu.slotDetail(
+                  entry.listing.day,
+                  formatRupiah(entry.listing.money),
                 )}
               </span>
             {:else}
               <span class="muted">{id.menu.emptySlot}</span>
             {/if}
           </div>
-          <button disabled={!('summary' in entry)} onclick={() => game.loadGame(entry.slot)}>
+          <button disabled={!entry.listing} onclick={() => game.loadGame(entry.slot)}>
             {id.menu.load}
           </button>
         </li>

@@ -1,6 +1,12 @@
 import type { Command, DayReport, NameRuleViolation, SimEvent, UiSnapshot } from '../sim';
-import { listSaves, readSave, writeSave, type SlotSummary } from '../persistence/saves';
-import type { PerfStats, SaveSlot, Speed, WorkerToMainMessage } from '../worker/protocol';
+import { listSaves, readSave, writeSave, type SlotListing } from '../persistence/saves';
+import {
+  SAVE_SLOTS,
+  type PerfStats,
+  type SaveSlot,
+  type Speed,
+  type WorkerToMainMessage,
+} from '../worker/protocol';
 import { createSimWorker, type SimWorker } from './worker';
 
 export type PlaySpeed = Exclude<Speed, 0>;
@@ -10,7 +16,8 @@ export type Notice =
   | { type: 'CUSTOMERS_LEFT_ANGRY'; count: number }
   | { type: 'GAME_SAVED'; slot: SaveSlot }
   | { type: 'SAVE_FAILED' }
-  | { type: 'LOAD_FAILED' };
+  | { type: 'LOAD_FAILED' }
+  | { type: 'SIMULATION_FAILED' };
 
 const NOTICE_MS = 4000;
 const MAX_NOTICES = 4;
@@ -43,7 +50,7 @@ class GameStore {
   report = $state.raw<DayReport | null>(null);
   violations = $state.raw<NameRuleViolation[]>([]);
   notices = $state<{ id: number; notice: Notice }[]>([]);
-  slots = $state.raw<SlotSummary[]>([]);
+  slots = $state.raw<SlotListing[]>([]);
   perf = $state.raw<PerfStats | null>(null);
 
   #worker: SimWorker | null = null;
@@ -55,6 +62,7 @@ class GameStore {
     if (!this.#worker) {
       this.#worker = createSimWorker();
       this.#worker.onMessage(this.#receive);
+      this.#worker.onError(this.#workerFailed);
     }
     this.#worker.send(message);
   };
@@ -84,7 +92,7 @@ class GameStore {
         this.#send({ type: 'REQUEST_SAVE', slot: 'autosave' });
         return;
       case 'SAVE_DATA':
-        writeSave(message.slot, message.file)
+        writeSave(message.slot, message.file, message.listing)
           .then(() => {
             if (message.slot !== 'autosave')
               this.#notify({ type: 'GAME_SAVED', slot: message.slot });
@@ -95,6 +103,11 @@ class GameStore {
         this.perf = message.stats;
         return;
     }
+  };
+
+  #workerFailed = () => {
+    this.#notify({ type: this.#starting ? 'LOAD_FAILED' : 'SIMULATION_FAILED' });
+    this.#starting = false;
   };
 
   #notify(notice: Notice) {
@@ -108,7 +121,11 @@ class GameStore {
   };
 
   refreshSlots = async () => {
-    this.slots = await listSaves();
+    try {
+      this.slots = await listSaves();
+    } catch {
+      this.slots = SAVE_SLOTS.map((slot) => ({ slot }));
+    }
   };
 
   startNewGame = (ownerName: string, shopName: string) => {

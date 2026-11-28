@@ -9,8 +9,6 @@ export const id = {
 
   menu: {
     newGame: 'Game baru',
-    ownerName: 'Nama pemilik',
-    shopName: 'Nama toko',
     start: 'Buka toko',
     continueTitle: 'Lanjutkan permainan',
     load: 'Muat',
@@ -99,6 +97,7 @@ export const id = {
     saved: (slot: string) => `Tersimpan di ${slot}`,
     saveFailed: 'Gagal menyimpan permainan',
     loadFailed: 'Save tidak bisa dimuat',
+    simulationFailed: 'Simulasi berhenti karena kesalahan. Muat simpanan terakhir dari menu.',
     dismiss: 'Tutup',
   },
 

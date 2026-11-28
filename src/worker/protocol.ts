@@ -25,6 +25,11 @@ export interface SaveSummary {
   money: number;
 }
 
+/** What the menu lists for a slot, stored next to the file so listing never parses whole saves. */
+export interface SaveListing extends SaveSummary {
+  savedAt: number;
+}
+
 export interface SaveFile {
   schemaVersion: number;
   savedAt: number;
@@ -56,5 +61,5 @@ export type WorkerToMainMessage =
   | { type: 'EVENTS'; events: SimEvent[] }
   | { type: 'DAY_REPORT'; report: DayReport }
   /** `file` is a SaveFile already encoded as JSON in the worker, keeping the main thread free. */
-  | { type: 'SAVE_DATA'; slot: SaveSlot; file: string }
+  | { type: 'SAVE_DATA'; slot: SaveSlot; file: string; listing: SaveListing }
   | { type: 'PERF'; stats: PerfStats };

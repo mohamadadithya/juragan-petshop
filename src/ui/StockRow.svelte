@@ -7,8 +7,10 @@
   let { product, shelfCapacity }: { product: ProductSnapshot; shelfCapacity: number } = $props();
 
   const name = $derived(id.products[product.productId]);
-  // Writable derived: follows the shop's price until the player types a new one.
-  let priceDraft = $derived(product.price);
+  // Each snapshot brings a new `product` object; deriving the number first means the draft
+  // only resets when the price itself changes, not 4 times a second while the player types.
+  const price = $derived(product.price);
+  let priceDraft = $derived(price);
   let packs = $state(1);
 
   function submitPrice(event: SubmitEvent) {
@@ -41,7 +43,7 @@
       <span class="muted">{id.stock.price}</span>
       <input
         type="number"
-        min="1"
+        min="500"
         max={product.maxPrice}
         step="500"
         bind:value={priceDraft}

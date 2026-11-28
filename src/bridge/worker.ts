@@ -3,6 +3,8 @@ import type { MainToWorkerMessage, WorkerToMainMessage } from '../worker/protoco
 export interface SimWorker {
   send: (message: MainToWorkerMessage) => void;
   onMessage: (listener: (message: WorkerToMainMessage) => void) => void;
+  /** Called when the worker throws, e.g. on a save whose state is broken. */
+  onError: (listener: () => void) => void;
   terminate: () => void;
 }
 
@@ -17,6 +19,7 @@ export function createSimWorker(): SimWorker {
       worker.addEventListener('message', (event: MessageEvent<WorkerToMainMessage>) =>
         listener(event.data),
       ),
+    onError: (listener) => worker.addEventListener('error', listener),
     terminate: () => worker.terminate(),
   };
 }

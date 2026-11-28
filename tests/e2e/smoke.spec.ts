@@ -57,3 +57,55 @@ test('saves to a slot and loads it back from the menu', async ({ page }) => {
   await expect(page.getByTestId('money')).toHaveText(money ?? '');
   await expect(page.getByTestId('stock-pet-toy')).toContainText('+10 tiba pagi');
 });
+
+test('changes a sell price while the day is running', async ({ page }) => {
+  await page.goto('./');
+  await page.getByLabel('Nama pemilik').fill('Budi');
+  await page.getByLabel('Nama toko').fill('Toko Budi');
+  await page.getByRole('button', { name: 'Buka toko' }).click();
+  await page.getByRole('button', { name: '4x' }).click();
+
+  const toy = page.getByTestId('stock-pet-toy');
+  const price = toy.getByLabel('Harga jual Mainan hewan');
+  await price.fill('30000');
+  // Several snapshots arrive meanwhile; the typed value must survive them.
+  await page.waitForTimeout(1000);
+  await expect(price).toHaveValue('30000');
+  await toy.getByRole('button', { name: 'Ubah' }).click();
+  await expect(toy).toContainText('untung Rp 15.000/unit');
+});
+
+test('tells the player when a save cannot be loaded', async ({ page }) => {
+  await page.goto('./');
+  // A save whose state is broken, e.g. written by an older development build.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open('keyval-store');
+        open.onupgradeneeded = () => open.result.createObjectStore('keyval');
+        open.onsuccess = () => {
+          const store = open.result.transaction('keyval', 'readwrite').objectStore('keyval');
+          const summary = {
+            savedAt: 1,
+            shopName: 'Toko Rusak',
+            ownerName: 'Budi',
+            day: 3,
+            money: 1,
+          };
+          store.put(summary, 'save-summary:slot-1');
+          store.put(
+            JSON.stringify({ schemaVersion: 1, savedAt: 1, seed: 1, tick: 1, summary, state: {} }),
+            'save:slot-1',
+          );
+          store.transaction.oncomplete = () => resolve();
+          store.transaction.onerror = () => reject(store.transaction.error);
+        };
+      }),
+  );
+  await page.reload();
+  const slot = page.getByRole('listitem').filter({ hasText: 'Slot 1' });
+  await expect(slot).toContainText('Toko Rusak');
+  await slot.getByRole('button', { name: 'Muat' }).click();
+  await expect(page.getByText('Save tidak bisa dimuat')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Juragan Petshop' })).toBeVisible();
+});
