@@ -8,7 +8,7 @@ import {
   type SimEvent,
 } from '../sim';
 import type { MainToWorkerMessage, PerfStats, Speed, WorkerToMainMessage } from './protocol';
-import { encodeSave } from './saveFile';
+import { decodeSave, encodeSave } from './saveFile';
 
 // PLAN section 4: 1x = 10 ticks per real second; UI messages at most 4 Hz; PERF at 1 Hz.
 const TICK_MS_AT_1X = 100;
@@ -75,6 +75,17 @@ export function createSimLoop({ post, now, wallClock, measurePerf }: SimLoopOpti
     flushUi(now());
   }
 
+  function loadGame(file: string): void {
+    let loaded: GameState;
+    try {
+      loaded = decodeSave(file).state;
+    } catch {
+      post({ type: 'LOAD_REJECTED' });
+      return;
+    }
+    start(loaded);
+  }
+
   function runTicks(game: GameState, elapsedMs: number): void {
     accumulatorMs = Math.min(accumulatorMs + elapsedMs * speed, MAX_BACKLOG_MS);
     while (speed > 0 && game.status === 'running' && accumulatorMs >= TICK_MS_AT_1X) {
@@ -110,7 +121,7 @@ export function createSimLoop({ post, now, wallClock, measurePerf }: SimLoopOpti
       case 'INIT': {
         const { game } = message;
         if (game.kind === 'load') {
-          start(game.state);
+          loadGame(game.file);
           return;
         }
         const violations = validateNewGame(game);

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createGame, hashState } from '@/sim';
-import { decodeSave } from '@/persistence/saves';
 import { createSimLoop } from '@/worker/loop';
 import type { MainToWorkerMessage, WorkerToMainMessage } from '@/worker/protocol';
+import { decodeSave, encodeSave } from '@/worker/saveFile';
 
 const FRAME_MS = 16;
 const NEW_GAME: MainToWorkerMessage = {
@@ -165,9 +165,15 @@ describe('sim loop', () => {
     state.tick = 300;
     const hash = hashState(state);
     const world = setup();
-    world.send({ type: 'INIT', game: { kind: 'load', state } });
+    world.send({ type: 'INIT', game: { kind: 'load', file: encodeSave(state, 0).file } });
     expect(lastSnapshot(world).snapshot).toMatchObject({ tick: 300, ownerName: 'Sari' });
     expect(hashState(state)).toBe(hash);
+  });
+
+  it('rejects a save it cannot decode without starting a game', () => {
+    const world = setup();
+    world.send({ type: 'INIT', game: { kind: 'load', file: '{"broken":true}' } });
+    expect(world.sent).toEqual([{ type: 'LOAD_REJECTED' }]);
   });
 
   it('reports tick timings once per second only when measuring', () => {

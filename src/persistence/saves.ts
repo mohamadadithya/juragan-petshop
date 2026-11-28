@@ -1,31 +1,5 @@
 import { get, getMany, setMany } from 'idb-keyval';
-import {
-  SAVE_SLOTS,
-  SCHEMA_VERSION,
-  type SaveFile,
-  type SaveListing,
-  type SaveSlot,
-} from '../worker/protocol';
-import { migrate } from './migrations';
-
-function isSaveFile(value: object): value is SaveFile {
-  const file = value as Partial<SaveFile>;
-  return (
-    typeof file.savedAt === 'number' &&
-    typeof file.seed === 'number' &&
-    typeof file.tick === 'number' &&
-    typeof file.summary === 'object' &&
-    file.summary !== null &&
-    typeof file.state === 'object' &&
-    file.state !== null
-  );
-}
-
-export function decodeSave(text: string): SaveFile {
-  const file = migrate(JSON.parse(text), SCHEMA_VERSION);
-  if (!isSaveFile(file)) throw new Error('Save file is missing required fields');
-  return file;
-}
+import { SAVE_SLOTS, type SaveListing, type SaveSlot } from '../worker/protocol';
 
 const fileKey = (slot: SaveSlot) => `save:${slot}`;
 const listingKey = (slot: SaveSlot) => `save-summary:${slot}`;
@@ -38,9 +12,9 @@ export async function writeSave(slot: SaveSlot, file: string, listing: SaveListi
   ]);
 }
 
-export async function readSave(slot: SaveSlot): Promise<SaveFile | null> {
-  const text = await get<string>(fileKey(slot));
-  return text === undefined ? null : decodeSave(text);
+/** The stored SaveFile JSON; decoding happens in the worker. */
+export async function readSave(slot: SaveSlot): Promise<string | null> {
+  return (await get<string>(fileKey(slot))) ?? null;
 }
 
 export type SlotListing = { slot: SaveSlot; listing?: SaveListing };

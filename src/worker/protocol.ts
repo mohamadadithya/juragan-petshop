@@ -15,8 +15,8 @@ export const SAVE_SLOTS = ['autosave', 'slot-1', 'slot-2', 'slot-3'] as const;
 export type SaveSlot = (typeof SAVE_SLOTS)[number];
 
 // PLAN section 4: SaveFile as JSON in IndexedDB. Bump SCHEMA_VERSION and add a migration
-// in src/persistence/migrations.ts whenever GameState changes shape.
-export const SCHEMA_VERSION = 1;
+// in src/worker/saveFile.ts whenever GameState changes shape.
+export const SCHEMA_VERSION = 2;
 
 export interface SaveSummary {
   shopName: string;
@@ -40,7 +40,8 @@ export interface SaveFile {
 }
 
 export type NewGame = { kind: 'new'; seed: number; ownerName: string; shopName: string };
-export type LoadedGame = { kind: 'load'; state: GameState };
+/** `file` is the stored SaveFile JSON; the worker decodes and migrates it. */
+export type LoadedGame = { kind: 'load'; file: string };
 
 export type MainToWorkerMessage =
   | { type: 'INIT'; game: NewGame | LoadedGame }
@@ -57,6 +58,7 @@ export interface PerfStats {
 
 export type WorkerToMainMessage =
   | { type: 'INIT_REJECTED'; violations: NameRuleViolation[] }
+  | { type: 'LOAD_REJECTED' }
   | { type: 'UI_SNAPSHOT'; snapshot: UiSnapshot; speed: Speed }
   | { type: 'EVENTS'; events: SimEvent[] }
   | { type: 'DAY_REPORT'; report: DayReport }

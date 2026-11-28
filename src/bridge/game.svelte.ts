@@ -70,6 +70,10 @@ class GameStore {
   #receive = (message: WorkerToMainMessage) => {
     counters.workerMessages += 1;
     switch (message.type) {
+      case 'LOAD_REJECTED':
+        this.#starting = false;
+        this.#notify({ type: 'LOAD_FAILED' });
+        return;
       case 'INIT_REJECTED':
         this.#starting = false;
         this.violations = message.violations;
@@ -138,10 +142,10 @@ class GameStore {
   loadGame = async (slot: SaveSlot) => {
     try {
       const file = await readSave(slot);
-      if (!file) return;
+      if (file === null) return;
       this.report = null;
       this.#starting = true;
-      this.#send({ type: 'INIT', game: { kind: 'load', state: file.state } });
+      this.#send({ type: 'INIT', game: { kind: 'load', file } });
     } catch {
       this.#notify({ type: 'LOAD_FAILED' });
     }
