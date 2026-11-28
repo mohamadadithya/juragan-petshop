@@ -1,0 +1,605 @@
+# Juragan Petshop — Rencana Pengembangan
+
+Nov 28, 2026 · @Mohamad Adithya
+
+## 1. Ringkasan proyek
+
+Juragan Petshop adalah game manajemen berbasis web: pemain membangun petshop dari kios kecil menjadi usaha dengan grooming, penitipan, dan klinik, di dunia yang terasa hidup karena karyawan dan pembeli bergerak dan bereaksi. Proyek ini untuk belajar dan portfolio, jadi kualitas arsitektur dan bukti performa yang terukur sama pentingnya dengan gameplay.
+
+**Tujuan**
+
+- Game yang dimainkan di browser desktop tanpa backend, dengan loop beli stok → jual → untung → upgrade yang seru dimainkan minimal 15 menit pada MVP.
+- Dunia yang hidup: pembeli dan karyawan adalah agen yang bergerak, antre, dan bereaksi terhadap kondisi toko.
+- Main thread tetap ringan: simulasi di Web Worker, render di canvas, angka performa diukur dan dipublikasikan.
+- Codebase yang layak dipamerkan: tipe ketat, teruji, deterministik, terdokumentasi.
+
+**Non-goals (tidak dikerjakan di versi ini)**
+
+- Backend, akun, leaderboard, multiplayer.
+- WebAssembly; baru dipertimbangkan bila profiler menunjukkan hot path (lihat Parking lot).
+- Monetisasi, iklan, rilis ke app store.
+- Dukungan mobile penuh; target utama desktop, layout cukup tidak rusak di tablet.
+- Grafis 3D.
+
+**Definisi sukses**
+
+| Area | Ukuran | Target |
+| --- | --- | --- |
+| Gameplay | Durasi playtest sebelum bosan | ≥ 15 menit di akhir Fase 2, ≥ 45 menit di akhir Fase 5 |
+| Performa | FPS dengan 50 agen aktif | ≥ 58 fps rata-rata di laptop referensi |
+| Kualitas | Test `src/sim` | 100% lulus, ≥ 80% line coverage |
+| Portfolio | Artefak publik | Demo live, README dengan diagram arsitektur dan angka benchmark, devlog per fase |
+
+## 2. Pilar desain dan batasan keras
+
+Empat pilar ini menjadi filter setiap keputusan fitur; fitur yang tidak memperkuat salah satunya masuk Parking lot (bagian 14).
+
+1. **Loop ekonomi yang jelas.** Setiap keputusan pemain (harga, stok, karyawan, upgrade) punya akibat yang terlihat di laporan harian.
+2. **Dunia yang hidup.** Kondisi toko terbaca dari perilaku agen: antrean memanjang saat kasir kurang, pembeli pergi kesal saat rak kosong.
+3. **Ringan di main thread.** Logika di worker, UI jarang diperbarui, dunia dirender di canvas.
+4. **Terukur.** Setiap fase ditutup dengan angka: hasil test, performa, dan simulasi balancing.
+
+**Batasan keras (tidak boleh dilanggar tanpa mengubah dokumen ini)**
+
+- `src/sim` murni: tanpa DOM, tanpa API browser, tanpa `Math.random()`, `Date.now()`, atau `performance.now()`. Semua keacakan lewat RNG ber-seed; semua waktu lewat tick.
+- Simulasi deterministik: seed + urutan command yang sama menghasilkan state identik, diverifikasi dengan hash state.
+- State simulasi hanya berisi data biasa (object, array, angka, string), tanpa class instance atau function, sehingga bisa langsung diserialisasi.
+- Semua perubahan uang lewat ledger transaksi; tidak ada penambahan atau pengurangan saldo langsung.
+- Uang disimpan sebagai bilangan bulat Rupiah.
+- Angka balancing (harga, laju pembeli, gaji, dan sejenisnya) hanya ada di `src/sim/content/` dan `src/sim/config.ts`, tidak di-hardcode di sistem.
+- Dependency di luar daftar tech stack (bagian 3) harus disetujui dulu.
+- Kode dan identifier berbahasa Inggris; semua teks yang dilihat pemain berbahasa Indonesia dan dikumpulkan di `src/i18n/id.ts`.
+
+## 3. Tech stack
+
+Stack web biasa tanpa game engine penuh dan tanpa WebAssembly; versi dipasang di Fase 0 dengan memakai rilis stabil terbaru saat itu.
+
+| Lapisan | Pilihan | Alasan |
+| --- | --- | --- |
+| Build dan dev server | Vite | Worker modul didukung langsung, HMR cepat |
+| Bahasa | TypeScript, `strict: true`, `noUncheckedIndexedAccess: true` | State game kompleks butuh tipe ketat |
+| UI | Svelte 5 (runes) | Reaktivitas halus, bundle kecil, sudah dikuasai |
+| Simulasi | TypeScript murni di Web Worker | Main thread bebas dari logika game |
+| Render dunia | PixiJS v8 (mulai Fase 3) | Sprite batching di GPU, cocok untuk 2D berbasis tile |
+| Penyimpanan | IndexedDB lewat `idb-keyval` | Async, tidak memblok, kapasitas besar |
+| Test unit | Vitest + `@vitest/web-worker` | Satu konfigurasi dengan Vite, worker bisa dites |
+| Test properti | fast-check | Mencari pelanggaran invarian dengan input acak |
+| Test e2e | Playwright (smoke test saja) | Menjaga alur utama tetap jalan |
+| Script CLI | `tsx` | Menjalankan simulasi headless dan benchmark di Node |
+| Kualitas kode | ESLint (flat config), Prettier, `svelte-check` | Aturan larangan import dan API di `src/sim` |
+| Package manager | pnpm | Cepat, lockfile ketat |
+| CI/CD | GitHub Actions → GitHub Pages | Gratis; tidak butuh header COOP/COEP karena tidak memakai `SharedArrayBuffer` |
+| Aset | Bentuk placeholder dulu, lalu asset pack berlisensi CC0 (misalnya Kenney) | Pengembangan tidak tertahan oleh art |
+
+Sengaja tidak dipakai: Phaser atau engine game lain, React, library state eksternal, WebAssembly, `SharedArrayBuffer`.
+
+## 4. Arsitektur
+
+Data mengalir satu arah: UI mengirim command ke worker, worker menjalankan simulasi dan mengirim snapshot, lalu renderer dan UI hanya menampilkan snapshot itu.
+
+&#91;embedded content: arsitektur thread · main thread, worker, 3 jalur pesan\]
+
+Panah di tengah adalah satu-satunya jalur data antar thread, dan frekuensinya dibatasi supaya main thread tetap lega.
+
+**Waktu dan tick**
+
+- Fixed timestep: 1 tick = 1 menit waktu game.
+- Kecepatan 1x = 10 tick per detik nyata, jadi 1 jam game = 6 detik dan satu hari buka (08.00–20.00, 720 tick) = 72 detik.
+- Pilihan kecepatan: pause, 1x, 2x, 4x.
+- Loop di worker memakai akumulator waktu (selisih waktu nyata dikonversi ke jumlah tick), bukan satu tick per callback timer, supaya tidak drift. Jam nyata hanya dibaca di `src/worker`, tidak pernah di `src/sim`.
+
+**Determinisme**
+
+- RNG ber-seed (mulberry32 atau sfc32) dengan satu stream per sistem (pembeli, event, karyawan), supaya menambah fitur di satu sistem tidak menggeser angka acak sistem lain.
+- `hashState(state)` = FNV-1a atas JSON dengan kunci terurut; dipakai di test determinisme dan round-trip save.
+
+**Command dan event**
+
+- UI tidak pernah mengubah state langsung. UI mengirim command bertipe: `BUY_STOCK`, `SET_PRICE`, `HIRE_STAFF`, `FIRE_STAFF`, `BUY_UPGRADE`, `PLACE_FURNITURE`.
+- Command divalidasi dan diterapkan di awal tick berikutnya; command yang ditolak menghasilkan event `COMMAND_REJECTED` beserta alasannya.
+- Simulasi memancarkan event domain (`SALE`, `STOCK_OUT`, `CUSTOMER_LEFT_ANGRY`, `DAY_ENDED`, dan sejenisnya) untuk toast di UI dan statistik.
+
+**Protokol pesan** (`src/worker/protocol.ts`, dipakai bersama oleh kedua sisi)
+
+| Arah | Pesan | Isi | Frekuensi |
+| --- | --- | --- | --- |
+| main → worker | `INIT` | seed + nama pemilik + nama toko, atau data save | sekali saat mulai |
+| main → worker | `COMMAND` | satu command bertipe | saat pemain bertindak |
+| main → worker | `SET_SPEED` | 0, 1, 2, atau 4 | saat diubah |
+| main → worker | `REQUEST_SAVE` | slot | autosave tiap akhir hari + manual |
+| main → worker | `VISIBILITY` | `visible` / `hidden` | saat tab berubah |
+| worker → main | `UI_SNAPSHOT` | nama pemilik dan toko, uang, jam, reputasi, stok, harga, antrean, daftar karyawan beserta nama (object kecil) | ≤ 4 Hz |
+| worker → main | `RENDER_FRAME` | `Float32Array` berisi `[id, x, y, kind, state, facing]` per agen + nomor tick, dikirim sebagai transferable | ≤ 20 Hz |
+| worker → main | `EVENTS` | batch event domain sejak pesan terakhir | ≤ 4 Hz |
+| worker → main | `DAY_REPORT` | ringkasan keuangan dan statistik harian | tiap akhir hari |
+| worker → main | `SAVE_DATA` | state terserialisasi | saat diminta |
+| worker → main | `PERF` | waktu tick p50/p95, jumlah agen | 1 Hz, hanya build dev |
+
+**Render dan interpolasi**
+
+- Renderer menyimpan dua `RENDER_FRAME` terakhir dan menggambar posisi `lerp(prev, next, alpha)`, dengan alpha = waktu sejak frame terakhir dibagi interval frame.
+- Komponen Svelte hanya membaca `UI_SNAPSHOT`; tidak ada komponen Svelte yang diperbarui per frame.
+- Saat tab tersembunyi, `requestAnimationFrame` berhenti dengan sendirinya dan worker beralih ke mode agregat (bagian 7).
+
+**Save**
+
+- Format: `SaveFile = { schemaVersion, savedAt, seed, tick, state }` sebagai JSON di IndexedDB, slot `autosave` dan `slot-1` sampai `slot-3`.
+- Setiap perubahan bentuk state menaikkan `schemaVersion` dan menambah fungsi `migrate_vN_to_vN1` beserta test-nya.
+
+## 5. Struktur folder dan aturan dependensi
+
+`src/sim` adalah pusat yang tidak bergantung pada apa pun, sehingga kode yang sama jalan di worker, di test, dan di script CLI Node.
+
+```text
+juragan-petshop/
+├─ src/
+│  ├─ sim/                 # murni, deterministik; jalan di worker DAN di Node
+│  │  ├─ core/             # tipe state, tick loop, rng, waktu, ledger, hash
+│  │  ├─ systems/          # economy, customers, staff, jobs, inventory, reputation, events, welfare
+│  │  ├─ world/            # grid, POI, pathfinding, path cache, layout
+│  │  ├─ content/          # data: produk, upgrade, peran karyawan, event, peta awal
+│  │  ├─ commands.ts       # tipe command, validasi, apply
+│  │  ├─ snapshot.ts       # state → UI_SNAPSHOT dan RENDER_FRAME
+│  │  ├─ config.ts         # konstanta tuning
+│  │  └─ index.ts          # createGame(seed | save), step(state, commands)
+│  ├─ worker/
+│  │  ├─ sim.worker.ts     # loop waktu, terima command, kirim snapshot
+│  │  └─ protocol.ts       # tipe pesan main ↔ worker
+│  ├─ bridge/              # klien worker di main thread + state rune Svelte
+│  ├─ render/              # PixiJS: tilemap, sprite agen, interpolasi, kamera
+│  ├─ ui/                  # komponen Svelte: HUD, panel, dialog
+│  ├─ persistence/         # IndexedDB, slot save, migrasi
+│  ├─ i18n/id.ts           # semua teks yang dilihat pemain
+│  ├─ dev/                 # overlay performa, panel debug (hanya build dev)
+│  └─ main.ts
+├─ tests/
+│  ├─ sim/                 # unit, properti, determinisme
+│  ├─ balance/             # bot + simulasi panjang, cek pita target
+│  └─ e2e/                 # smoke test Playwright
+├─ scripts/
+│  ├─ simulate.ts          # jalankan N hari headless → CSV
+│  └─ bench.ts             # ukur waktu tick untuk N agen
+├─ docs/
+│  ├─ PLAN.md              # dokumen ini
+│  ├─ perf.md              # angka performa per fase
+│  └─ devlog.md            # catatan per fase
+└─ CLAUDE.md               # ringkasan aturan untuk Claude Code
+```
+
+**Aturan dependensi** (ditegakkan oleh ESLint `no-restricted-imports` dan `tsconfig.sim.json` dengan `lib: ["ES2022"]` tanpa DOM)
+
+- `sim` tidak boleh mengimpor apa pun di luar `sim`.
+- `worker` boleh mengimpor `sim` dan `protocol`.
+- `bridge`, `render`, dan `ui` hanya boleh mengimpor `protocol` serta tipe dari `sim` lewat `import type`, tidak boleh fungsi sim.
+- `ui` dan `render` tidak saling mengimpor; keduanya berkomunikasi lewat `bridge`.
+- `dev` hanya dimuat di build dev (`import.meta.env.DEV`).
+
+## 6. Spesifikasi game
+
+MVP berisi satu kios, lima produk, pembeli, harga, stok, dan laporan harian. Semua angka di bawah adalah nilai awal yang akan diubah lewat balancing (bagian 10), dan disimpan di `content/` atau `config.ts`.
+
+**Waktu**
+
+- Toko buka 08.00–20.00. Setelah toko tutup, laporan harian muncul; malam dilewati otomatis begitu pemain menutup laporan.
+- Biaya harian dipotong saat hari berakhir. Satu minggu 7 hari; Sabtu dan Minggu lebih ramai.
+
+**Modal dan biaya**
+
+- Modal awal: Rp 10.000.000.
+- Sewa kios: Rp 150.000 per hari (dibayar harian agar sederhana).
+- Listrik dan operasional: Rp 25.000 per hari.
+- Bangkrut: saldo di bawah 0 pada 3 akhir hari berturut-turut → game over, bisa mulai ulang.
+
+**Identitas orang di perusahaan**
+
+- Setiap orang di bawah perusahaan (pemilik, karyawan, dokter hewan sewaan) adalah entitas `Person` dengan `id`, `name`, `role`, dan `hiredOnDay`. Tidak boleh ada `Person` tanpa nama.
+- Saat memulai game baru, pemain wajib mengisi nama pemilik (2–24 karakter) dan nama toko (2–32 karakter). Keduanya tampil di HUD, laporan harian, dan daftar slot save.
+- Kandidat karyawan sudah bernama saat muncul di daftar rekrut. Nama dibentuk dari daftar nama depan dan nama belakang Indonesia di `content/names.ts` memakai stream RNG `people`, sehingga deterministik per seed.
+- Nama unik di dalam perusahaan. Bila bentrok, ambil ulang (maksimal 10 kali), lalu tambahkan inisial pembeda.
+- Pemain boleh mengganti nama karyawan lewat command `RENAME_PERSON` (validasi panjang 2–24 karakter dan keunikan).
+- Nama tampil di panel karyawan, tooltip saat agen di-hover, dan entri ledger gaji (misalnya "Gaji — Rina Wulandari").
+- Pembeli bukan bagian dari perusahaan dan tidak memakai entitas Person; aturan nama mereka ada di bawah.
+
+**Nama pembeli dan pelanggan tetap**
+
+- Pembeli biasa (Fase 3): nama tidak disimpan di state. Nama dihitung saat dibutuhkan dengan `customerName(seed, customerId)` = hash dari keduanya yang dipetakan ke `content/names.ts`, ditambah sapaan (Pak, Bu, Kak) dari bit hash yang sama. Dipakai di tooltip saat agen di-hover dan di toast, misalnya "Bu Sari pergi kesal karena antrean". Hasilnya deterministik dan tidak menambah ukuran save.
+- Pelanggan tetap (Fase 5): maksimal 20 orang tersimpan di state sebagai `RegularCustomer` dengan `id`, `name`, `pet` (jenis dan nama hewan), `favoriteProducts`, `loyalty` (0–100), dan `lastVisitDay`.
+- Pembeli biasa yang puas 3 kali berturut-turut berpeluang 25% menjadi pelanggan tetap selama kuota belum penuh. Namanya diambil dari `customerName` saat itu, lalu disimpan.
+- Pelanggan tetap datang rutin setiap 2–5 hari, di luar laju kedatangan biasa. Loyalitas naik bila puas dan turun tajam bila kecewa (rak kosong, pergi kesal). Loyalitas 0 berarti ia berhenti datang dan keluar dari daftar, dengan toast bernama.
+- Panel "Pelanggan tetap" menampilkan nama, hewan, produk favorit, loyalitas, dan kunjungan terakhir. Agen pelanggan tetap diberi penanda kecil di atas kepala.
+
+**Produk MVP**
+
+| Produk | Harga beli supplier (Rp) | Harga jual acuan (Rp) | Bobot permintaan | Ukuran pesanan |
+| --- | --- | --- | --- | --- |
+| Pakan kucing kering 1 kg | 38.000 | 50.000 | 30 | 10 |
+| Pasir kucing 10 L | 45.000 | 60.000 | 25 | 10 |
+| Snack hewan | 12.000 | 18.000 | 20 | 20 |
+| Pakan anjing kering 1 kg | 35.000 | 48.000 | 15 | 10 |
+| Mainan hewan | 15.000 | 25.000 | 10 | 10 |
+
+- Pesanan ke supplier datang besok pagi (lead time 1 hari), jadi keputusan stok harus direncanakan.
+- Kapasitas rak MVP: 20 unit per produk; kelebihan masuk gudang (gudang aktif mulai Fase 4, sebelumnya pesanan dibatasi kapasitas rak).
+
+**Model pembeli**
+
+- Laju kedatangan per jam: `λ = baseRate × hourCurve[jam] × dayFactor × reputationFactor`, dengan `baseRate = 6`, `dayFactor = 1,3` untuk Sabtu–Minggu (1,0 lainnya), dan `reputationFactor = 0,5 + reputasi / 100`.
+- `hourCurve` = array 12 angka di `config.ts`: rendah di pagi hari, puncak pukul 11–13 dan 17–19.
+- Kedatangan per tick diambil dari distribusi Poisson memakai stream RNG pembeli.
+- Setiap pembeli punya daftar keinginan 1–3 produk (dipilih berbobot permintaan), sensitivitas harga `k` acak 1,5–3,0, dan kesabaran antre 3–8 menit game.
+- Peluang membeli satu item: `p = clamp(1 − k × (harga / hargaAcuan − 1), 0,05, 1)`.
+- Rak kosong untuk produk yang dicari menurunkan kepuasan; antre melewati batas kesabaran membuat pembeli pergi tanpa membeli.
+- Reputasi (0–100, mulai 40) bergerak di akhir hari: `reputasi += (rataKepuasanHarian − 0,6) × 10`.
+
+**Laporan harian** berisi pendapatan, HPP, biaya, laba bersih, jumlah pembeli datang / membeli / pergi kesal, produk yang sempat habis, dan perubahan reputasi.
+
+**Progresi (Fase 5)**
+
+| Tahap | Syarat buka | Yang terbuka |
+| --- | --- | --- |
+| 1. Kios | awal permainan | 5 produk, pemilik sebagai kasir |
+| 2. Toko | omzet kumulatif Rp 50 juta dan reputasi ≥ 50 | rak tambahan, produk baru, edit layout |
+| 3. Grooming | omzet kumulatif Rp 150 juta | layanan mandi dan potong bulu, peran groomer |
+| 4. Penitipan | reputasi ≥ 65 | kandang titipan, peran perawat, skor kesejahteraan |
+| 5. Klinik | omzet kumulatif Rp 500 juta | dokter hewan sewaan, layanan vaksin |
+
+Perekrutan karyawan (kasir dan stocker) terbuka sejak Fase 4 tanpa syarat tahap.
+
+**Event dan kesejahteraan hewan (Fase 5)**
+
+- Mudik Lebaran: permintaan penitipan ×3 selama 7 hari sebelum tanggal Lebaran di kalender game.
+- Musim hujan: kedatangan −15%, permintaan pasir kucing +20%.
+- Supplier menaikkan harga: harga beli satu produk acak naik 10–25% selama 5 hari.
+- Pesaing buka di dekat toko: `reputationFactor` −0,1 sampai reputasi pemain melewati ambang tertentu.
+- Hewan titipan punya kebutuhan lapar, kebersihan, dan mood (0–100, turun per jam). Rata-ratanya menjadi skor kesejahteraan yang memengaruhi reputasi.
+
+## 7. Dunia hidup: agen, pathfinding, rendering
+
+Agen berjalan di grid tile dan digerakkan oleh state machine sederhana, ditambah job system untuk karyawan. Ini cukup untuk terasa hidup dengan biaya CPU kecil.
+
+**Peta**
+
+- Grid 24 × 16 tile (kios awal memakai area 10 × 8), ukuran tile 32 px. Setiap tile bertipe lantai, dinding, rak, kasir, atau pintu, dengan flag `walkable`.
+- Titik penting (POI): pintu, setiap rak, slot antrean kasir, kasir, gudang, area grooming, kandang.
+
+**Pathfinding**
+
+- A\* 4 arah pada grid, heuristik Manhattan.
+- Jalur di-cache per pasangan POI (`from:to`) dan dibuat ulang hanya saat layout berubah (`layoutVersion` naik).
+- Antrean berupa deret tile di depan kasir; pembeli mengisi slot kosong pertama.
+- Tabrakan antar agen tidak disimulasikan (agen boleh saling tembus). Renderer cukup memberi offset visual kecil agar tidak bertumpuk.
+
+**State machine pembeli**
+
+&#91;embedded content: state machine pembeli · 7 state, 2 jalur keluar tanpa transaksi\]
+
+Dua jalur keluar tanpa transaksi (pergi tanpa beli dan pergi kesal) adalah sinyal bagi pemain bahwa stok atau kasir kurang.
+
+1. `ENTERING`: berjalan dari pintu ke rak pertama di daftar keinginan.
+2. `BROWSING`: berdiri di rak 2–5 menit game, lalu memutuskan beli memakai rumus peluang di bagian 6. Rak kosong dicatat sebagai kekecewaan, lalu lanjut ke rak berikutnya.
+3. Setelah semua rak dikunjungi: bila tidak membawa barang → `LEAVING_EMPTY_HANDED`; bila membawa → `QUEUING`.
+4. `QUEUING`: menunggu di slot antrean. Bila waktu tunggu melewati kesabaran → `LEAVING_ANGRY` (barang dikembalikan, kepuasan 0).
+5. `PAYING`: dilayani kasir selama 1–2 menit game, transaksi dicatat ke ledger.
+6. `LEAVING`: berjalan ke pintu lalu dihapus dari state.
+
+**Karyawan dan job system (Fase 4)**
+
+- Peran: kasir, stocker, groomer, perawat. Atribut: nama (aturan di bagian 6), kecepatan jalan, gaji harian, energi 0–100.
+- State: `IDLE → MOVING → WORKING → IDLE`. Energi turun saat bekerja; di bawah 20 karyawan masuk `BREAK` di ruang istirahat sampai energi 80.
+- Job dibuat oleh sistem: `RESTOCK(shelf)` saat stok rak < 30% kapasitas dan gudang punya stok; `SERVE_CHECKOUT` saat ada antrean; `GROOM(pet)`; `CARE(pet)`.
+- Penugasan setiap tick: job diurutkan menurut prioritas lalu umur, diberikan ke karyawan `IDLE` berperan cocok dengan jarak terpendek. Prioritas naik seiring umur job (aging) agar tidak ada job yang terabaikan.
+
+**Mode agregat (level of detail)**
+
+- Saat tab tersembunyi, pembeli tidak disimulasikan sebagai agen. Hasil tiap jam dihitung dari model ekspektasi: kedatangan × peluang beli × ketersediaan stok, dengan batas kapasitas layanan kasir.
+- Model yang sama dipakai Fase 1 (sebelum ada agen), oleh script `simulate.ts`, dan untuk balancing.
+- Syarat: selisih omzet mode agen dan mode agregat dalam 30 hari ≤ 10% pada seed yang sama.
+
+**Rendering (PixiJS)**
+
+- Tilemap statis dalam satu container yang di-cache; agen dalam container terpisah.
+- Semua sprite dari satu atlas. Sprite di-pool per id agen: dibuat sekali, disembunyikan saat agen keluar, dipakai ulang.
+- Animasi (jalan, diam, bekerja) dipilih renderer dari field `state` di `RENDER_FRAME`; worker tidak tahu soal frame animasi.
+- Emote di atas kepala (senang, bingung karena rak kosong, marah) berupa sprite, bukan teks DOM.
+- Kamera bisa pan dan zoom dalam batas peta; resolusi mengikuti `devicePixelRatio`, maksimal 2.
+
+## 8. Anggaran performa
+
+Anggaran ini dicek di akhir setiap fase mulai Fase 2, dan hasilnya dicatat di `docs/perf.md` bersama tanggal dan commit.
+
+Perangkat referensi: spesifikasi laptop yang dipakai (CPU, RAM, browser dan versinya) ditulis di bagian atas `docs/perf.md`. Setiap angka diukur dalam dua kondisi: normal, dan dengan CPU throttling 4× di Chrome DevTools.
+
+| Metrik | Target | Cara ukur |
+| --- | --- | --- |
+| Frame rate, 50 agen, 1x | ≥ 58 fps rata-rata; ≥ 30 fps dengan throttle 4× | Overlay dev (rata-rata 10 detik) + Performance panel |
+| Scripting main thread per frame | ≤ 4 ms rata-rata | Performance panel, rekaman 10 detik |
+| Long task main thread saat bermain | 0 task > 50 ms | `PerformanceObserver` tipe `longtask` di overlay dev |
+| Waktu tick worker, 50 agen | p95 ≤ 2 ms | Pesan `PERF` + `pnpm bench --agents 50` |
+| Waktu tick worker, 200 agen (stress) | p95 ≤ 8 ms | `pnpm bench --agents 200` |
+| Simulasi headless 365 hari, mode agregat | ≤ 2 detik | `pnpm simulate --days 365` |
+| Update UI Svelte | ≤ 4 kali per detik | Counter di `bridge` |
+| Ukuran `RENDER_FRAME` | 24 byte × jumlah agen + header | Test di protocol |
+| Memori | heap naik ≤ 10% selama 30 menit di 4x | Memory panel, dua heap snapshot |
+| Save dan load | ≤ 100 ms pada state akhir Fase 5 | `performance.measure` di `persistence` |
+| Bundle JS awal (gzip) | ≤ 350 KB | `vite build` + `rollup-plugin-visualizer` |
+| Lighthouse desktop | Performance ≥ 90 | Lighthouse CI di GitHub Actions (Fase 6) |
+
+Overlay dev (tombol `` ` ``, hanya build dev) menampilkan fps, frame time, waktu tick p50/p95, jumlah agen, pesan per detik, dan jumlah long task.
+
+Target bundle dicek pertama kali di Fase 3 setelah PixiJS masuk; bila tidak realistis, target boleh direvisi dengan alasan tertulis di `docs/perf.md`.
+
+## 9. Roadmap dan Definition of Done
+
+Tujuh fase, sekitar 15–17 minggu dengan ritme hobi ±8 jam per minggu. Setiap fase berakhir dengan game yang tetap bisa dijalankan, dan baru dianggap selesai bila semua poin DoD terbukti (output test, angka benchmark, screenshot atau GIF).
+
+&#91;embedded content: roadmap · 7 fase, gate di akhir tiap fase\]
+
+Fase 2 adalah gate terpenting: bila loop ekonomi belum seru di sini, perbaiki dulu sebelum membangun agen dan rendering.
+
+### Fase 0 — Fondasi (±1 minggu)
+
+- [ ] Inisialisasi Vite + Svelte 5 + TypeScript strict dengan pnpm; ESLint flat config, Prettier, `svelte-check`.
+- [ ] `tsconfig.sim.json` tanpa lib DOM; ESLint `no-restricted-imports` untuk `src/sim` dan `no-restricted-properties` untuk `Math.random`, `Date.now`, `performance.now` di `src/sim`.
+- [ ] Vitest, fast-check, Playwright terpasang, masing-masing dengan satu test contoh.
+- [ ] Worker tersambung lewat `protocol.ts` bertipe: main mengirim `PING`, worker membalas `PONG`.
+- [ ] GitHub Actions: lint, typecheck, test, build; deploy ke GitHub Pages dari branch `main`.
+- [ ] `docs/PLAN.md`, template `docs/perf.md` dan `docs/devlog.md`, serta `CLAUDE.md` ringkas.
+
+DoD:
+
+- `pnpm lint && pnpm typecheck && pnpm test && pnpm build` lulus di lokal dan di CI.
+- Halaman ter-deploy menampilkan "PONG dari worker".
+- Kode percobaan yang memakai `Math.random` di `src/sim` gagal di lint (dibuktikan, lalu dihapus).
+
+### Fase 1 — Inti simulasi headless (±2–3 minggu)
+
+- [ ] Tipe `GameState`, RNG ber-seed dengan stream per sistem, waktu (tick → jam dan hari), ledger.
+- [ ] Sistem: inventory (rak + pesanan supplier), economy (biaya harian, bangkrut), customers mode agregat, reputation, laporan harian.
+- [ ] Command `BUY_STOCK` dan `SET_PRICE` beserta validasinya.
+- [ ] `hashState` dan test determinisme.
+- [ ] `scripts/simulate.ts` dengan bot Pasif, Wajar, Serakah, Murah (bagian 10); output CSV per hari.
+
+DoD:
+
+- Seed + command yang sama menghasilkan hash identik setelah 90 hari game.
+- Semua invarian (bagian 10) lulus fast-check 1.000 run.
+- Line coverage `src/sim` ≥ 80%.
+- 365 hari headless ≤ 2 detik.
+- Bot Wajar mencapai laba harian positif pertama di hari 2–5 dan tidak bangkrut selama 60 hari; bot Serakah bangkrut sebelum hari 30.
+
+### Fase 2 — Worker + UI ekonomi, sudah bisa dimainkan (±2 minggu)
+
+- [ ] `sim.worker.ts`: loop akumulator, kecepatan pause/1x/2x/4x, kirim `UI_SNAPSHOT`, `EVENTS`, `DAY_REPORT`.
+- [ ] `bridge`: klien worker + state rune Svelte.
+- [ ] Layar game baru: input nama pemilik dan nama toko dengan validasi; keduanya tampil di HUD, laporan harian, dan slot save.
+- [ ] UI: HUD (nama toko, uang, jam, hari, reputasi, kontrol kecepatan), panel stok dan harga, pesan ke supplier, dialog laporan harian, toast event.
+- [ ] Save/load: autosave tiap akhir hari, 3 slot manual, `schemaVersion` + migrasi.
+- [ ] Overlay dev; semua teks dari `i18n/id.ts`.
+
+DoD:
+
+- Playtest 15 menit tanpa bug pemblokir; 3 hal paling membosankan dicatat di devlog.
+- 0 long task > 50 ms di main thread selama 5 menit bermain di 4x.
+- Update UI ≤ 4 kali per detik (counter).
+- Test round-trip: save → load → hash state sama.
+- Smoke test Playwright: mulai game, beli stok, jalankan 1 hari di 4x, laporan harian muncul.
+- Milestone vertical slice: demo ter-deploy, devlog #1 terbit.
+
+### Fase 3 — Dunia hidup: peta dan pembeli (±3 minggu)
+
+- [ ] `world/`: grid, POI, A\*, path cache dengan `layoutVersion`.
+- [ ] Pembeli sebagai agen dengan state machine (bagian 7); mode agregat tetap dipakai saat tab tersembunyi.
+- [ ] `customerName(seed, id)` untuk tooltip hover dan toast bernama.
+- [ ] Satu kasir default (pemilik) melayani antrean.
+- [ ] `RENDER_FRAME` sebagai `Float32Array` transferable, ≤ 20 Hz.
+- [ ] `render/`: tilemap PixiJS, pool sprite, interpolasi, kamera; bentuk placeholder dulu, lalu aset CC0.
+- [ ] Emote senang, bingung, marah.
+- [ ] `scripts/bench.ts`.
+
+DoD:
+
+- 50 agen: ≥ 58 fps normal, ≥ 30 fps dengan throttle 4×, scripting main thread ≤ 4 ms per frame.
+- Waktu tick p95 ≤ 2 ms (50 agen) dan ≤ 8 ms (200 agen).
+- Test 10.000 pembeli: semuanya keluar dalam ≤ 120 menit game, tidak ada agen di tile non-walkable.
+- Selisih omzet mode agen vs agregat dalam 30 hari ≤ 10%.
+- GIF di devlog menunjukkan pembeli pergi kesal saat rak kosong.
+
+### Fase 4 — Karyawan dan job system (±2 minggu)
+
+- [ ] `content/names.ts` (nama depan dan belakang Indonesia) + generator nama memakai stream RNG `people`.
+- [ ] Rekrut dan pecat; kandidat sudah bernama; peran kasir dan stocker; gaji harian lewat ledger dengan nama karyawan di entri.
+- [ ] Command `RENAME_PERSON` dengan validasi panjang dan keunikan.
+- [ ] Job system dengan prioritas + aging; energi dan istirahat.
+- [ ] Gudang terpisah dari rak; restock fisik oleh stocker.
+- [ ] Panel karyawan (nama, peran, gaji, energi, tugas saat ini) + tooltip nama saat agen di-hover.
+
+DoD:
+
+- Tidak ada job menunggu > 60 menit game selama ada karyawan berperan cocok yang `IDLE` (test properti).
+- Rak di bawah 30% terisi kembali ≤ 15 menit game bila gudang berisi dan stocker tersedia.
+- Rata-rata panjang antrean turun ≥ 40% saat kasir kedua direkrut, pada skenario ramai dengan seed yang sama.
+- Invarian nama (nomor 8 di bagian 10) lulus fast-check 1.000 run yang mencampur rekrut, pecat, dan rename; seed sama menghasilkan nama kandidat yang sama.
+- Anggaran performa Fase 3 tetap terpenuhi dengan 10 karyawan + 50 pembeli.
+
+### Fase 5 — Progresi dan konten (±3–4 minggu)
+
+- [ ] Sistem unlock sesuai tabel progresi (bagian 6) + layar milestone.
+- [ ] Edit layout: tambah dan pindah rak di grid, dengan validasi jalur pintu–kasir tetap ada.
+- [ ] Grooming + groomer; penitipan + perawat + skor kesejahteraan.
+- [ ] Pelanggan tetap: promosi dari pembeli biasa, kunjungan rutin, loyalitas, panel "Pelanggan tetap", penanda di atas kepala.
+- [ ] Event: Lebaran, musim hujan, kenaikan harga supplier, pesaing.
+- [ ] Bot Ekspansif dan pita balancing untuk semua tahap.
+
+DoD:
+
+- Median 20 seed: bot Wajar membuka Toko di hari 8–14 dan Grooming di hari 20–35.
+- Penempatan rak yang memutus jalur ditolak (test).
+- Setiap event punya test efek dan tampil di laporan harian.
+- Bot Wajar punya 8–20 pelanggan tetap di hari 60; bot Pasif kehilangan semua pelanggan tetapnya sebelum hari 30.
+- Playtest 45 menit; temuan dicatat di devlog.
+
+### Fase 6 — Polish dan portfolio (±2 minggu)
+
+- [ ] Tutorial 5 langkah untuk hari pertama.
+- [ ] Pengaturan: volume, kecepatan default, reduced motion.
+- [ ] Aksesibilitas: semua panel bisa dioperasikan dengan keyboard; kontras teks UI memenuhi WCAG AA.
+- [ ] Suara (opsional).
+- [ ] README: GIF demo, diagram arsitektur, tabel angka dari `docs/perf.md`, cara menjalankan.
+- [ ] Lighthouse CI.
+- [ ] Studi kasus portfolio: masalah → keputusan arsitektur → angka hasil.
+
+DoD:
+
+- Lighthouse desktop: Performance ≥ 90, Accessibility ≥ 90.
+- Semua target di bagian 8 terpenuhi dan tercatat.
+- Dua orang yang belum pernah melihat game ini bisa memainkan hari pertama tanpa penjelasan.
+- README dan studi kasus terbit.
+
+## 10. Testing dan balancing
+
+Logika game dites tanpa browser, dan keseimbangan ekonomi diukur oleh bot yang memainkan ratusan hari secara headless.
+
+**Lapisan test**
+
+| Jenis | Alat | Cakupan | Kapan jalan |
+| --- | --- | --- | --- |
+| Unit | Vitest | Setiap sistem di `src/sim` sebagai fungsi `(state, rng) → state`; coverage ≥ 80% | Setiap commit, CI |
+| Properti | fast-check | Invarian di bawah, 1.000 run | Setiap commit, CI |
+| Determinisme | Vitest + `hashState` | Seed + command sama → hash sama | Setiap commit, CI |
+| Integrasi worker | Vitest + `@vitest/web-worker` | Protokol pesan, ukuran `RENDER_FRAME` | Setiap commit, CI |
+| E2E smoke | Playwright | 1–3 alur utama | CI di branch `main` |
+| Balancing | `pnpm balance` | Pita target di bawah, median 20 seed | Manual + workflow mingguan, tidak memblok CI |
+| Visual | Manual | GIF per fase di devlog | Akhir fase |
+
+**Invarian (harus selalu benar)**
+
+1. Stok setiap produk di rak, gudang, dan pesanan selalu bilangan bulat ≥ 0.
+2. Saldo = modal awal + jumlah semua entri ledger.
+3. Uang selalu bilangan bulat Rupiah.
+4. Setiap agen berada di tile walkable atau sedang transit di antara dua tile walkable yang bersebelahan.
+5. Setiap pembeli yang masuk pasti keluar dalam ≤ 120 menit game.
+6. Reputasi dan kebutuhan hewan selalu di rentang 0–100.
+7. Tidak ada `NaN` atau `Infinity` di state (dicek oleh `hashState`).
+8. Setiap `Person` (pemilik dan karyawan) punya nama tidak kosong yang unik di dalam perusahaan, termasuk setelah rekrut, pecat, rename, dan load save.
+9. `customerName(seed, id)` selalu menghasilkan nama yang sama untuk input yang sama; jumlah pelanggan tetap ≤ 20 dan loyalitas mereka di rentang 0–100.
+
+**Bot balancing** (`tests/balance/bots.ts`)
+
+- Pasif: tidak pernah restock.
+- Wajar: harga acuan, restock saat stok < 30%.
+- Serakah: harga 2× acuan.
+- Murah: harga 0,8× acuan.
+- Ekspansif (Fase 5): membeli upgrade secepat mungkin.
+
+Setiap run menghasilkan CSV harian: laba, saldo, reputasi, persentase pembeli pergi kesal, dan hari unlock tiap tahap.
+
+**Pita target (nilai awal)**
+
+| KPI | Bot | Target |
+| --- | --- | --- |
+| Hari pertama laba harian > 0 | Wajar | hari 2–5 |
+| Bangkrut | Pasif | sebelum hari 20 |
+| Bangkrut | Serakah | sebelum hari 30 |
+| Pembeli pergi kesal | Wajar | 5–15% |
+| Tidak ada strategi dominan | Murah vs Wajar | saldo hari 60 Murah < Wajar |
+| Unlock Toko | Wajar | hari 8–14 |
+| Unlock Grooming | Wajar | hari 20–35 |
+
+Setiap perubahan di `content/` atau `config.ts` wajib diikuti `pnpm balance`, dan ringkasan hasilnya ditulis di pesan commit.
+
+## 11. Konvensi kerja untuk Claude Code
+
+Claude Code mengerjakan satu fase per branch dan berhenti setelah DoD fase itu terbukti, menunggu konfirmasi sebelum lanjut.
+
+1. Baca `docs/PLAN.md` dan `CLAUDE.md` sebelum mulai. Kerjakan hanya fase yang diminta, di branch `phase-N-<nama>`; jangan menyentuh fitur fase berikutnya.
+2. Di awal fase, pecah tugas fase menjadi todo list dan tunjukkan rencana singkat sebelum menulis kode. Tanyakan bila ada keputusan desain yang tidak tercakup dokumen ini.
+3. Untuk `src/sim`, tulis atau ubah test lebih dulu, baru implementasi.
+4. Sebelum commit, `pnpm lint && pnpm typecheck && pnpm test` wajib lulus. Commit kecil dengan format Conventional Commits, misalnya `feat(sim): add poisson customer arrivals`.
+5. Fase selesai hanya bila setiap poin DoD punya bukti: output test, angka benchmark, URL deploy, atau screenshot/GIF. Catat angka di `docs/perf.md` dan ringkasan di `docs/devlog.md`.
+6. Jangan menambah dependency di luar bagian 3 dan jangan melanggar batasan keras di bagian 2 tanpa persetujuan.
+7. Angka tuning hanya di `content/` atau `config.ts`; setiap perubahannya diikuti `pnpm balance`.
+8. Jangan optimasi dini: ukur dulu dengan `pnpm bench` atau profiler, optimasi, lalu catat angka sebelum dan sesudah.
+9. Bila dokumen ini ternyata salah atau kurang, usulkan perubahannya dalam bentuk diff ke `docs/PLAN.md` dan tunggu persetujuan; jangan menyimpang diam-diam.
+
+**Script pnpm standar**
+
+| Script | Fungsi |
+| --- | --- |
+| `dev` | Dev server Vite |
+| `build` / `preview` | Build produksi dan pratinjau |
+| `lint` | ESLint + Prettier check |
+| `typecheck` | `svelte-check` + `tsc -p tsconfig.sim.json` |
+| `test` | Vitest (unit, properti, determinisme, integrasi) |
+| `test:e2e` | Playwright smoke |
+| `simulate` | `tsx scripts/simulate.ts --days N --bot <nama> --seed S` |
+| `bench` | `tsx scripts/bench.ts --agents N` |
+| `balance` | Semua bot × 20 seed, cek pita target |
+
+## 12. Risiko dan mitigasi
+
+Risiko terbesar adalah scope creep dan game yang ternyata tidak seru, jadi loop ekonomi dibuktikan dulu di Fase 2 sebelum investasi besar di dunia hidup.
+
+| Risiko | Tanda awal | Mitigasi |
+| --- | --- | --- |
+| Scope creep | Fitur baru muncul sebelum DoD fase lulus | Non-goals (bagian 1); ide di luar fase masuk Parking lot |
+| Game tidak seru | Playtest Fase 2 sudah bosan sebelum 15 menit | Perbaiki loop ekonomi dulu sebelum masuk Fase 3 |
+| Ekonomi rusak atau ada strategi dominan | KPI keluar dari pita target | Bot + `pnpm balance` setiap kali angka berubah |
+| Performa turun diam-diam | Angka di `docs/perf.md` memburuk antar fase | Ukur di akhir setiap fase; benchmark di CI (tidak memblok) |
+| Simulasi tidak deterministik | Test hash gagal secara acak | Larangan `Math.random`/`Date.now` lewat lint; stream RNG per sistem |
+| Aset art menghambat | Fase 3 tertahan menunggu gambar | Placeholder bentuk; asset pack CC0; gaya visual sederhana dan konsisten |
+| Save rusak setelah update | Load gagal di versi baru | `schemaVersion` + migrasi + test round-trip |
+| Kehilangan motivasi | Jeda lebih dari 2 minggu | Fase kecil yang selalu bisa dimainkan; devlog publik per fase |
+
+## 13. Cara memakai dokumen ini di Claude Code
+
+Ekspor dokumen ini ke Markdown, simpan sebagai `docs/PLAN.md` di repo kosong, lalu jalankan Claude Code dengan prompt Fase 0 di bawah. Diagram di dokumen ini hanya pelengkap; isi teks setiap bagian sudah lengkap tanpa diagram.
+
+**Prompt Fase 0**
+
+```text
+Kamu akan membangun game web "Juragan Petshop" sesuai docs/PLAN.md.
+
+1. Baca seluruh docs/PLAN.md, terutama bagian 2 (batasan keras), 4 (arsitektur),
+   5 (struktur folder), 9 (roadmap) dan 11 (konvensi kerja).
+2. Kerjakan HANYA Fase 0. Susun todo list dari tugas Fase 0 dan tunjukkan rencanamu
+   sebelum menulis kode.
+3. Cek versi stabil terbaru Vite, Svelte, TypeScript, Vitest, fast-check, Playwright,
+   dan idb-keyval sebelum memasang. Jangan pasang PixiJS dulu (masuk Fase 3).
+4. Buat CLAUDE.md di root berisi ringkasan batasan keras, aturan dependensi folder,
+   dan daftar script pnpm dari PLAN.
+5. Setelah selesai, tunjukkan bukti setiap poin DoD Fase 0 (output perintah, URL deploy),
+   lalu berhenti dan tunggu konfirmasiku sebelum Fase 1.
+
+Jika ada keputusan yang tidak tercakup PLAN, tanyakan dulu.
+```
+
+**Prompt fase berikutnya** (ganti `N` dan nama fase)
+
+```text
+Lanjut Fase N sesuai docs/PLAN.md. Buat branch phase-N-<nama>, susun todo dari tugas
+Fase N dan tunjukkan rencanamu dulu. Untuk src/sim pakai test-first. Tutup fase dengan
+bukti setiap poin DoD, perbarui docs/perf.md dan docs/devlog.md, lalu berhenti dan
+tunggu konfirmasiku.
+```
+
+**Prompt review akhir fase** (dijalankan di sesi baru agar penilaiannya segar)
+
+```text
+Review branch phase-N-<nama> terhadap docs/PLAN.md: cek setiap poin DoD Fase N dan
+batasan keras di bagian 2. Jalankan lint, typecheck, test, dan bench. Laporkan poin
+yang belum terbukti atau melanggar aturan, tanpa mengubah kode.
+```
+
+## 14. Parking lot
+
+Ide berikut sengaja ditunda sampai Fase 6 selesai; masing-masing harus lolos filter pilar desain sebelum masuk roadmap baru.
+
+- Cabang kedua dan manajemen beberapa toko.
+- Rust/WebAssembly untuk hot path yang terbukti lambat lewat profiler (misalnya pathfinding massal atau simulasi multi-cabang).
+- Offline progress: menghitung hasil saat game ditutup memakai mode agregat, dengan batas maksimal.
+- Cuaca visual dan kalender event yang lebih kaya.
+- Layout mobile dan kontrol sentuh.
+- PWA agar bisa dipasang dan dimainkan offline.
+- Mode sandbox dan achievement.
+- Ulasan pelanggan berupa teks pendek yang dihasilkan dari kepuasan.
+- Lokalisasi bahasa Inggris (struktur `i18n/` sudah disiapkan).
