@@ -31,8 +31,8 @@ Cara pakai:
 1. Buka percakapan baru di Gemini dengan model gambar.
 2. Lampirkan screenshot game sebagai referensi gaya. Setelah ada sheet yang bagus, lampirkan juga sheet itu untuk sheet berikutnya.
 3. Salin satu blok di bawah, tempel, kirim.
-4. Simpan hasil lewat tombol download Gemini, bukan screenshot: screenshot ikut membawa sudut membulat, tombol, dan ukuran yang berubah.
-5. Perbaiki lewat edit di percakapan yang sama, satu perubahan per permintaan, misalnya `Keep everything identical, only change the apron of the second character to #D45D8C.`
+4. Perbaiki lewat edit di percakapan yang sama, satu perubahan per permintaan, misalnya `Keep everything identical, only change the apron of the second character to #D45D8C.`
+5. Kalau sudah pas, simpan lewat tombol download Gemini, bukan screenshot: screenshot ikut membawa sudut membulat, tombol, dan ukuran yang berubah.
 6. Cek hasil dengan daftar di bagian 4, lalu simpan sebagai `assets/sprites/<file>.png`.
 
 ### Karakter
