@@ -7,7 +7,7 @@
       case 'STOCK_OUT':
         return id.notices.stockOut(id.products[notice.productId]);
       case 'CUSTOMERS_LEFT_ANGRY':
-        return id.notices.leftAngry(notice.count);
+        return id.notices.leftAngry(notice.names);
       case 'COMMAND_REJECTED':
         return id.rejections[notice.reason];
       case 'BANKRUPT':

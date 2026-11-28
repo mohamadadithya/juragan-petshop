@@ -12,6 +12,17 @@ export const TILE = {
   QUEUE: 7,
 } as const;
 
+export type TileKind = keyof typeof TILE;
+
+const KIND_BY_CODE = Object.fromEntries(
+  Object.entries(TILE).map(([kind, code]) => [code, kind as TileKind]),
+) as Record<number, TileKind>;
+
+/** Tiles as names, for code outside the sim that must not depend on the numeric codes. */
+export function tileKinds(layout: Layout): TileKind[] {
+  return layout.tiles.map((code) => KIND_BY_CODE[code] ?? 'VOID');
+}
+
 const TILE_BY_CHAR: Record<string, number> = {
   x: TILE.VOID,
   '.': TILE.FLOOR,

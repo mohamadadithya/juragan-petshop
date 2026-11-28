@@ -10,6 +10,7 @@ import { simulateArrivals } from './systems/customers';
 import { createDailyStats, endDay } from './systems/economy';
 import { deliverOrders } from './systems/inventory';
 import { parseLayout } from './world/layout';
+export { tileKinds, type TileKind } from './world/layout';
 
 export { hashState } from './core/hash';
 export { createUiSnapshot, type ProductSnapshot, type UiSnapshot } from './snapshot';

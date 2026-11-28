@@ -7,6 +7,7 @@ import {
   renderAgents,
   spawnCustomer,
   step,
+  tileKinds,
   validateNewGame,
   type Command,
   type GameState,
@@ -117,7 +118,16 @@ export function createSimLoop({ post, now, wallClock, devTools }: SimLoopOptions
     speed = 0;
     accumulatorMs = 0;
     pendingEvents = [];
-    post({ type: 'WORLD_LAYOUT', layout: game.layout });
+    const { width, height, shelves } = game.layout;
+    post({
+      type: 'WORLD_LAYOUT',
+      world: {
+        width,
+        height,
+        tiles: tileKinds(game.layout),
+        shelves: shelves.map(({ productId, tile }) => ({ productId, tile })),
+      },
+    });
     applyVisibility(game);
     lastUiAt = Number.NEGATIVE_INFINITY;
     lastRenderAt = Number.NEGATIVE_INFINITY;
@@ -161,8 +171,6 @@ export function createSimLoop({ post, now, wallClock, devTools }: SimLoopOptions
         post({ type: 'DAY_REPORT', report: event.report });
         speed = 0;
         accumulatorMs = 0;
-        // Skip the 4 Hz throttle once, so the report never shows next to the old day.
-        lastUiAt = Number.NEGATIVE_INFINITY;
       }
     }
   }

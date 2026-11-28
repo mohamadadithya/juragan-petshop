@@ -33,18 +33,18 @@ Web management game. Full spec: `docs/PLAN.md` — read it before starting any p
 
 ## Scripts
 
-| Script                   | Purpose                                                                         |
-| ------------------------ | ------------------------------------------------------------------------------- |
-| `pnpm dev`               | Vite dev server                                                                 |
-| `pnpm build` / `preview` | Production build and preview                                                    |
-| `pnpm lint`              | ESLint + Prettier check (`pnpm format` to fix)                                  |
-| `pnpm typecheck`         | `svelte-check` + `tsc -p tsconfig.sim.json`                                     |
-| `pnpm test`              | Vitest: `unit` project with sim coverage, then the real-worker `worker` project |
-| `pnpm test:e2e`          | Playwright smoke (builds + previews first)                                      |
-| `pnpm test:perf`         | 5 minutes at 4x on the dev server: long tasks, UI updates/s (manual, not in CI) |
-| `pnpm simulate`          | `tsx scripts/simulate.ts --days N --bot <name> --seed S`                        |
-| `pnpm bench` (Phase 3)   | `tsx scripts/bench.ts --agents N`                                               |
-| `pnpm balance`           | All bots × 20 seeds, check target bands                                         |
+| Script                   | Purpose                                                                                                                                                         |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`               | Vite dev server                                                                                                                                                 |
+| `pnpm build` / `preview` | Production build and preview                                                                                                                                    |
+| `pnpm lint`              | ESLint + Prettier check (`pnpm format` to fix)                                                                                                                  |
+| `pnpm typecheck`         | `svelte-check` + `tsc -p tsconfig.sim.json`                                                                                                                     |
+| `pnpm test`              | Vitest: `unit` project with sim coverage, then the real-worker `worker` project                                                                                 |
+| `pnpm test:e2e`          | Playwright smoke (builds + previews first)                                                                                                                      |
+| `pnpm test:perf`         | Dev server, manual (not in CI): 5 minutes at 4x (long tasks, UI updates/s) and world fps/scripting with `AGENTS=50`; add `CPU_THROTTLE=4` for the throttled run |
+| `pnpm simulate`          | `tsx scripts/simulate.ts --days N --bot <name> --seed S [--mode aggregate\|agents]`                                                                             |
+| `pnpm bench`             | `tsx scripts/bench.ts --agents N`: sim tick p50/p95 with a fixed crowd                                                                                          |
+| `pnpm balance`           | All bots × 20 seeds, check target bands                                                                                                                         |
 
 Before every commit: `pnpm lint && pnpm typecheck && pnpm test`. Conventional Commits, e.g. `feat(sim): add poisson customer arrivals`.
 
@@ -53,3 +53,6 @@ Before every commit: `pnpm lint && pnpm typecheck && pnpm test`. Conventional Co
 - TypeScript is pinned to 6.0.x: `typescript-eslint` and `svelte-check` do not support TS 7 yet.
 - pnpm enforces a minimum release age; never add `minimumReleaseAgeExclude` entries — pick an older version instead.
 - Vite `base` is `/juragan-petshop/` for GitHub Pages.
+- Customers run as agents while the tab is visible and as the aggregate model while hidden; the switch is the `SET_CUSTOMER_MODE` command so replays stay deterministic. Balancing (`pnpm balance`, `pnpm simulate`) uses the aggregate model; the angry-customer band is measured in agent mode.
+- The worker owns the save format (`src/worker/saveFile.ts`): bump `SCHEMA_VERSION` in `protocol.ts` and add a migration there whenever `GameState` changes shape.
+- The renderer only gets tile names (`WORLD_LAYOUT`) and `RENDER_FRAME`s; it never imports sim values.

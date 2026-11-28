@@ -1,4 +1,4 @@
-import type { NameField, ProductId, RejectionReason } from '../sim';
+import type { NameField, ProductId, RejectionReason, RenderAgent } from '../sim';
 import type { SaveSlot, Speed } from '../worker/protocol';
 
 // All player-facing text lives here (PLAN section 2).
@@ -92,7 +92,10 @@ export const id = {
 
   notices: {
     stockOut: (product: string) => `${product} habis di rak`,
-    leftAngry: (count: number) => `${count} pembeli pergi kesal karena antre terlalu lama`,
+    leftAngry: (names: readonly string[]) =>
+      names.length === 1
+        ? `${names[0]} pergi kesal karena antre terlalu lama`
+        : `${names.length} pembeli pergi kesal karena antre terlalu lama`,
     bankrupt: 'Toko bangkrut',
     saved: (slot: string) => `Tersimpan di ${slot}`,
     saveFailed: 'Gagal menyimpan permainan',
@@ -111,6 +114,23 @@ export const id = {
     INVALID_PRICE: 'Harga tidak valid',
     INVALID_MODE: 'Mode simulasi tidak valid',
   } satisfies Record<RejectionReason, string>,
+
+  world: {
+    label: 'Dunia toko: pembeli dan pemilik bergerak di kios',
+    owner: 'Pemilik',
+    items: (count: number) => `${count} barang di keranjang`,
+    states: {
+      IDLE: 'Menunggu pembeli',
+      WORKING: 'Melayani pembeli',
+      ENTERING: 'Mencari barang',
+      BROWSING: 'Melihat rak',
+      QUEUING: 'Mengantre',
+      PAYING: 'Membayar',
+      LEAVING: 'Pulang dengan belanjaan',
+      LEAVING_EMPTY_HANDED: 'Pulang tanpa belanja',
+      LEAVING_ANGRY: 'Pergi kesal',
+    } satisfies Record<RenderAgent['state'], string>,
+  },
 
   saveDialog: { title: 'Simpan permainan', cancel: 'Batal', save: 'Simpan di sini' },
 

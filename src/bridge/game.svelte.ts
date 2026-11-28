@@ -1,11 +1,14 @@
 import type { Command, DayReport, NameRuleViolation, SimEvent, UiSnapshot } from '../sim';
 import { listSaves, readSave, writeSave, type SlotListing } from '../persistence/saves';
+import { createWorldRenderer, type WorldRenderer } from '../render/world';
 import {
   SAVE_SLOTS,
+  type AgentInfo,
   type PerfStats,
   type SaveSlot,
   type Speed,
   type WorkerToMainMessage,
+  type WorldView,
 } from '../worker/protocol';
 import { createSimWorker, type SimWorker } from './worker';
 
@@ -13,7 +16,7 @@ export type PlaySpeed = Exclude<Speed, 0>;
 
 export type Notice =
   | Extract<SimEvent, { type: 'STOCK_OUT' | 'COMMAND_REJECTED' | 'BANKRUPT' }>
-  | { type: 'CUSTOMERS_LEFT_ANGRY'; count: number }
+  | { type: 'CUSTOMERS_LEFT_ANGRY'; names: string[] }
   | { type: 'GAME_SAVED'; slot: SaveSlot }
   | { type: 'SAVE_FAILED' }
   | { type: 'LOAD_FAILED' }
@@ -27,9 +30,9 @@ export const counters = { workerMessages: 0, uiUpdates: 0 };
 
 function noticesFrom(events: readonly SimEvent[]): Notice[] {
   const notices: Notice[] = [];
-  let leftAngry = 0;
+  const leftAngry: string[] = [];
   for (const event of events) {
-    if (event.type === 'CUSTOMER_LEFT_ANGRY') leftAngry += 1;
+    if (event.type === 'CUSTOMER_LEFT_ANGRY') leftAngry.push(event.customerName);
     if (
       event.type === 'STOCK_OUT' ||
       event.type === 'COMMAND_REJECTED' ||
@@ -38,7 +41,7 @@ function noticesFrom(events: readonly SimEvent[]): Notice[] {
       notices.push(event);
     }
   }
-  if (leftAngry > 0) notices.push({ type: 'CUSTOMERS_LEFT_ANGRY', count: leftAngry });
+  if (leftAngry.length > 0) notices.push({ type: 'CUSTOMERS_LEFT_ANGRY', names: leftAngry });
   return notices;
 }
 
@@ -52,17 +55,27 @@ class GameStore {
   notices = $state<{ id: number; notice: Notice }[]>([]);
   slots = $state.raw<SlotListing[]>([]);
   perf = $state.raw<PerfStats | null>(null);
+  /** Agent under the cursor, with the screen position for its tooltip. */
+  hovered = $state.raw<{ info: AgentInfo; x: number; y: number } | null>(null);
 
   #worker: SimWorker | null = null;
   /** True between INIT and its first snapshot; only then may a snapshot open the game screen. */
   #starting = false;
   #nextNoticeId = 1;
+  #renderer: WorldRenderer | null = null;
+  #world: WorldView | null = null;
+  #lastFrame: ArrayBuffer | null = null;
+  #hoverRequest: { agentId: number; x: number; y: number } | null = null;
 
   #send: SimWorker['send'] = (message) => {
     if (!this.#worker) {
       this.#worker = createSimWorker();
       this.#worker.onMessage(this.#receive);
       this.#worker.onError(this.#workerFailed);
+      // PLAN section 7: a hidden tab switches the worker to the aggregate model.
+      document.addEventListener('visibilitychange', () =>
+        this.#send({ type: 'VISIBILITY', visible: document.visibilityState === 'visible' }),
+      );
     }
     this.#worker.send(message);
   };
@@ -106,6 +119,20 @@ class GameStore {
       case 'PERF':
         this.perf = message.stats;
         return;
+      case 'WORLD_LAYOUT':
+        this.#world = message.world;
+        this.#renderer?.setWorld(message.world);
+        return;
+      case 'RENDER_FRAME':
+        this.#lastFrame = message.buffer;
+        this.#renderer?.pushFrame(message.buffer);
+        return;
+      case 'AGENT_INFO': {
+        const request = this.#hoverRequest;
+        if (request?.agentId !== message.agentId) return;
+        this.hovered = message.info ? { info: message.info, x: request.x, y: request.y } : null;
+        return;
+      }
     }
   };
 
@@ -119,6 +146,45 @@ class GameStore {
     this.notices = [...this.notices, { id, notice }].slice(-MAX_NOTICES);
     setTimeout(() => this.dismiss(id), NOTICE_MS);
   }
+
+  /** Draws the world into `host`; returns the cleanup for when the host leaves the page. */
+  attachWorld = (host: HTMLElement) => {
+    let detached = false;
+    void createWorldRenderer(host).then((renderer) => {
+      if (detached) {
+        renderer.destroy();
+        return;
+      }
+      this.#renderer = renderer;
+      if (this.#world) renderer.setWorld(this.#world);
+      if (this.#lastFrame) renderer.pushFrame(this.#lastFrame);
+      renderer.onHover(this.#hover);
+    });
+    return () => {
+      detached = true;
+      this.#renderer?.destroy();
+      this.#renderer = null;
+      this.hovered = null;
+    };
+  };
+
+  #hover = (agentId: number | null, x: number, y: number) => {
+    if (agentId === null) {
+      this.#hoverRequest = null;
+      this.hovered = null;
+      return;
+    }
+    const sameAgent = this.#hoverRequest?.agentId === agentId;
+    this.#hoverRequest = { agentId, x, y };
+    if (!sameAgent) {
+      this.#send({ type: 'REQUEST_AGENT_INFO', agentId });
+      return;
+    }
+    if (this.hovered) this.hovered = { ...this.hovered, x, y };
+  };
+
+  /** Dev builds only (the worker ignores it otherwise): keep a fixed crowd for measurements. */
+  devKeepAgents = (count: number) => this.#send({ type: 'DEV_KEEP_AGENTS', count });
 
   dismiss = (id: number) => {
     this.notices = this.notices.filter((item) => item.id !== id);

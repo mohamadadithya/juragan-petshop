@@ -62,7 +62,8 @@
       <b data-testid="dev-tick-p95">{game.perf?.tickP95Ms.toFixed(3) ?? '–'}</b> ms
     </div>
     <div>
-      ticks/s {game.perf?.ticksPerSecond.toFixed(0) ?? '–'} · agents {game.perf?.agents ?? 0}
+      ticks/s {game.perf?.ticksPerSecond.toFixed(0) ?? '–'} · agents
+      <b data-testid="dev-agents">{game.perf?.agents ?? 0}</b>
     </div>
     <div>messages/s {messagesPerSecond}</div>
     <div>
@@ -71,6 +72,12 @@
       <b data-testid="dev-ui-total">{uiUpdatesTotal}</b>)
     </div>
     <div>long tasks <b data-testid="dev-long-tasks">{longTasks}</b></div>
+    <div class="crowd">
+      keep agents
+      {#each [0, 50, 200] as count (count)}
+        <button onclick={() => game.devKeepAgents(count)}>{count}</button>
+      {/each}
+    </div>
   </aside>
 {/if}
 
@@ -87,6 +94,13 @@
     font:
       12px/1.5 ui-monospace,
       monospace;
-    pointer-events: none;
+  }
+
+  .crowd button {
+    padding: 0 6px;
+    font: inherit;
+    color: inherit;
+    background: transparent;
+    border-color: #e6f4f1;
   }
 </style>

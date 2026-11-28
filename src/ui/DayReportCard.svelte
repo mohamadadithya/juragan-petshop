@@ -4,7 +4,7 @@
   import type { DayReport } from '../sim';
   import { formatRupiah, formatSigned } from './format';
 
-  let { report, nextDay }: { report: DayReport; nextDay: number } = $props();
+  let { report }: { report: DayReport } = $props();
 
   const stockedOut = $derived(
     report.stockedOut.map((productId) => id.products[productId]).join(', ') ||
@@ -47,7 +47,9 @@
   </p>
   <p class="muted">{id.report.nightHint}</p>
 
-  <button class="primary" onclick={game.openNextDay}>{id.report.openNextDay(nextDay)}</button>
+  <button class="primary" onclick={game.openNextDay}>
+    {id.report.openNextDay(report.day + 1)}
+  </button>
 </section>
 
 <style>

@@ -82,7 +82,7 @@
 <style>
   .row {
     display: grid;
-    grid-template-columns: minmax(180px, 1.3fr) minmax(200px, 1.2fr) minmax(180px, 1fr);
+    grid-template-columns: 1fr 1fr;
     gap: var(--space-3);
     align-items: end;
     padding: var(--space-3);
@@ -91,6 +91,7 @@
   }
 
   .product {
+    grid-column: 1 / -1;
     display: grid;
     gap: var(--space-1);
   }

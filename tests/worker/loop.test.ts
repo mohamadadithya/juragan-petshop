@@ -107,17 +107,21 @@ describe('sim loop', () => {
     expect(lastSnapshot(world)).toMatchObject({ speed: 0, snapshot: { tick: 720 } });
   });
 
-  it('sends the next-day snapshot together with the day report', () => {
+  it('keeps at most 4 UI snapshots per second across closing time', () => {
     const world = setup();
     world.send(NEW_GAME);
     world.send({ type: 'SET_SPEED', speed: 4 });
     world.advance(25_000);
-    const reportIndex = world.sent.findIndex((message) => message.type === 'DAY_REPORT');
-    const nextIndex = world.sent.findIndex(
-      (message, index) => index > reportIndex && message.type === 'UI_SNAPSHOT',
+    const snapshotFrames = world.sentInFrame.filter(
+      (_, index) => world.sent[index]?.type === 'UI_SNAPSHOT',
     );
-    expect(world.sent[nextIndex]).toMatchObject({ speed: 0, snapshot: { day: 2, tick: 720 } });
-    expect(world.sentInFrame[nextIndex]).toBe(world.sentInFrame[reportIndex]);
+    const framesPerSecond = 1000 / FRAME_MS;
+    for (const [index, frame] of snapshotFrames.entries()) {
+      const inNextSecond = snapshotFrames
+        .slice(index)
+        .filter((other) => other < frame + framesPerSecond);
+      expect(inNextSecond.length).toBeLessThanOrEqual(4);
+    }
   });
 
   it('applies commands immediately, even while paused', () => {
@@ -181,7 +185,10 @@ describe('sim loop', () => {
     const world = setup();
     world.send(NEW_GAME);
     const [layout] = world.ofType('WORLD_LAYOUT');
-    expect(layout?.layout).toMatchObject({ width: 24, height: 16, version: 1 });
+    expect(layout?.world).toMatchObject({ width: 24, height: 16 });
+    expect(layout?.world.tiles).toHaveLength(24 * 16);
+    expect(layout?.world.tiles.filter((tile) => tile === 'SHELF')).toHaveLength(5);
+    expect(layout?.world.shelves).toHaveLength(5);
   });
 
   it('sends render frames at most 20 times per second, as transferable buffers', () => {

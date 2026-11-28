@@ -3,10 +3,11 @@ import type {
   Command,
   DayReport,
   GameState,
-  Layout,
   NameRuleViolation,
   RenderAgent,
+  ProductId,
   SimEvent,
+  TileKind,
   UiSnapshot,
 } from '../sim';
 
@@ -56,6 +57,14 @@ export type MainToWorkerMessage =
   /** Dev builds only: keep this many customers in the shop, for performance measurements. */
   | { type: 'DEV_KEEP_AGENTS'; count: number };
 
+/** The tile map as the renderer needs it: tile names instead of sim codes. */
+export interface WorldView {
+  width: number;
+  height: number;
+  tiles: TileKind[];
+  shelves: { productId: ProductId; tile: number }[];
+}
+
 export interface AgentInfo {
   name: string;
   kind: RenderAgent['kind'];
@@ -79,7 +88,7 @@ export type WorkerToMainMessage =
   /** `file` is a SaveFile already encoded as JSON in the worker, keeping the main thread free. */
   | { type: 'SAVE_DATA'; slot: SaveSlot; file: string; listing: SaveListing }
   | { type: 'PERF'; stats: PerfStats }
-  | { type: 'WORLD_LAYOUT'; layout: Layout }
+  | { type: 'WORLD_LAYOUT'; world: WorldView }
   /** Float32Array buffer from encodeRenderFrame, sent as a transferable at most 20 Hz. */
   | { type: 'RENDER_FRAME'; buffer: ArrayBuffer }
   | { type: 'AGENT_INFO'; agentId: number; info: AgentInfo | null };
