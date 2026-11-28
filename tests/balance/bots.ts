@@ -33,8 +33,8 @@ function setPrices(priceMultiplier: number): Bot {
     });
 }
 
-/** Orders back up to one shelf's worth: bots keep no warehouse stock and hire nobody, so the
- *  owner's morning fill does all their restocking, as before the warehouse existed. */
+/** Orders back up to one shelf's worth: bots keep no warehouse stock, so the owner's morning
+ *  fill does their restocking; a hired cashier (after the shop opens) only serves. */
 function restock(state: GameState): Command[] {
   return onSale(state).flatMap((product): Command[] => {
     const units = onHand(state, product.id);

@@ -114,6 +114,9 @@ function boundsOf(world: WorldView, tiles: readonly number[]): Bounds {
   };
 }
 
+const sameBounds = (a: Bounds, b: Bounds) =>
+  a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+
 const allTiles = (world: WorldView) => world.tiles.map((_, tile) => tile);
 const builtTiles = (world: WorldView) =>
   world.tiles.flatMap((kind, tile) => (kind === 'VOID' ? [] : [tile]));
@@ -151,7 +154,13 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
   // hidden and reused, so the scene never grows with the number of customers ever seen.
   const sprites = new Map<number, AgentSprite>();
   const freeSprites: AgentSprite[] = [];
-  let scenery: Scenery = { objects: [], occluders: [], goods: new Map(), stockLabels: new Map() };
+  let scenery: Scenery = {
+    objects: [],
+    occluders: [],
+    goods: new Map(),
+    stockLabels: new Map(),
+    shelfBodies: [],
+  };
   let shelfStock: readonly ShelfStock[] = [];
   let world: WorldView | null = null;
   const playback = createPlayback<Frame>();
@@ -341,8 +350,15 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
     if (pointedTile >= 0) markLayer.poly(mark(pointedTile)).stroke({ color: MARK_COLOR, width: 2 });
   }
 
-  const tileUnder = (event: FederatedPointerEvent) =>
-    world ? tileAt(world, camera.toLocal(event.global)) : -1;
+  /** The tile under the pointer: a shelf when its block is hit (it stands taller than its
+   *  tile), otherwise the ground tile. */
+  function tileUnder(event: FederatedPointerEvent): number {
+    if (!world) return -1;
+    const hit = scenery.shelfBodies
+      .filter(({ body }) => body.containsPoint(body.toLocal(event.global)))
+      .sort((a, b) => depthOfObject(b.body) - depthOfObject(a.body))[0];
+    return hit?.tile ?? tileAt(world, camera.toLocal(event.global));
+  }
 
   const clearHover = () => {
     if (hoveredId === null) return;
@@ -413,6 +429,9 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
 
   return {
     setWorld(next) {
+      // A shelf move keeps the same walls: leave the player's pan and zoom alone then.
+      const reframe =
+        !world || !sameBounds(boundsOf(world, builtTiles(world)), boundsOf(next, builtTiles(next)));
       world = next;
       // Not cached as a texture: as vector geometry the ground stays sharp at every zoom.
       for (const child of groundLayer.removeChildren()) child.destroy();
@@ -422,7 +441,8 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
       sortedLayer.addChild(...scenery.objects);
       showShelfStock();
       drawMarks();
-      fitCamera();
+      if (reframe) fitCamera();
+      else refitOrClamp();
     },
     setInsets(next) {
       insets = next;

@@ -93,6 +93,11 @@ function walkableNeighbour(layout: Layout, tile: number): number | undefined {
   return neighbours(layout, tile).find((neighbour) => isWalkable(layout, neighbour));
 }
 
+/** Where customers stand to browse a shelf: plain floor only, never a queue slot or the door. */
+function shelfAccessTile(layout: Layout, shelf: number): number | undefined {
+  return neighbours(layout, shelf).find((neighbour) => layout.tiles[neighbour] === TILE.FLOOR);
+}
+
 /** Each counter with the cashier spot behind it and the queue tile in front of it. */
 function registersOf(layout: Layout): Layout['registers'] {
   return tilesOf(layout.tiles, TILE.COUNTER).map((counter) => {
@@ -140,9 +145,8 @@ export function buildLayout(
   layout.shelves = [...placements]
     .sort((a, b) => a.tile - b.tile)
     .map(({ tile, productId }) => {
-      const access = walkableNeighbour(layout, tile);
-      if (access === undefined)
-        throw new Error(`Shelf at tile ${tile} has no walkable access tile`);
+      const access = shelfAccessTile(layout, tile);
+      if (access === undefined) throw new Error(`Shelf at tile ${tile} has no floor next to it`);
       return { productId, tile, access };
     });
   layout.registers = registersOf(layout);
@@ -221,7 +225,7 @@ export function moveShelf(
   }));
   // Every shelf, also one whose only access tile the moved shelf now covers, needs access.
   const probe: Layout = { ...layout, tiles };
-  if (placements.some((item) => walkableNeighbour(probe, item.tile) === undefined)) {
+  if (placements.some((item) => shelfAccessTile(probe, item.tile) === undefined)) {
     return 'PATH_BLOCKED';
   }
   const moved = buildLayout(layout.width, layout.height, tiles, placements, layout.version + 1);

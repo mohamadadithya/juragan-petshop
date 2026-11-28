@@ -5,7 +5,7 @@ import { itemAt } from './core/array';
 import { dayOf, dayOfWeek, hourOf, isClosed, TICKS_PER_HOUR } from './core/time';
 import type { Candidate, Employee, GameState, StaffRole, StaffState } from './core/types';
 import { maxOrderPacks, packCost, pendingQuantity } from './systems/inventory';
-import { stages, type StageId } from './content/stages';
+import { stages, type StageDefinition, type StageId } from './content/stages';
 import { employeesOf, PERSON_NAME_LENGTH } from './systems/people';
 import {
   canEditLayout,
@@ -49,7 +49,7 @@ export interface StaffSnapshot {
 export interface NextStageSnapshot {
   id: StageId;
   renovationCost: number;
-  requires: { cumulativeRevenue: number; reputation: number };
+  requires: StageDefinition['requires'];
   /** The requirements are met; the renovation can be paid while the shop is closed. */
   ready: boolean;
 }

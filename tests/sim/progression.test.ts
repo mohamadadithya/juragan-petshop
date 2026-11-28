@@ -7,7 +7,7 @@ import { stages } from '@/sim/content/stages';
 import { TICKS_PER_DAY } from '@/sim/core/time';
 import { drawProfile } from '@/sim/systems/customers';
 import { employeesOf } from '@/sim/systems/people';
-import { isWalkable, parseLayout, tileIndex } from '@/sim/world/layout';
+import { isWalkable, parseLayout, TILE, tileIndex } from '@/sim/world/layout';
 import { fillShelves, newGame } from './helpers';
 
 const SHOP = stages[1];
@@ -171,6 +171,19 @@ describe('PLACE_FURNITURE', () => {
     const tiles = [...state.layout.tiles];
     expect(move(state, 'pet-toy', x, y)).toMatchObject({ reason });
     expect(state.layout.tiles).toEqual(tiles);
+  });
+
+  it('keeps every shelf access on plain floor, never on a queue slot', () => {
+    const state = shopState();
+    // (6,10) has a queue slot to its right; with (6,11) taken, that slot used to become the
+    // access tile, so browsing customers stood in the line (review PR #10).
+    expect(move(state, 'pet-toy', 6, 11)).toBeUndefined();
+    expect(move(state, 'pet-snack', 6, 10)).toBeUndefined();
+    const snack = state.layout.shelves.find((shelf) => shelf.productId === 'pet-snack');
+    expect(snack?.access).toBe(tileIndex(state.layout, 5, 10));
+    for (const shelf of state.layout.shelves) {
+      expect(state.layout.tiles[shelf.access]).toBe(TILE.FLOOR);
+    }
   });
 
   it('rejects unknown products and edits while the shop is open', () => {

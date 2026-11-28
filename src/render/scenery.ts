@@ -65,6 +65,8 @@ export interface Scenery {
   goods: Map<ProductId, Sprite[]>;
   /** The stock line on each shelf's sign, updated from the UI snapshot. */
   stockLabels: Map<ProductId, Text>;
+  /** Each shelf's body with its tile, for picking shelves by their visible block. */
+  shelfBodies: { tile: number; body: Graphics }[];
 }
 
 /** Shows `units/capacity` on a shelf sign, in red when the shelf is empty. */
@@ -142,7 +144,13 @@ export function createScenery(
   products: Record<ProductId, Texture>,
   textResolution: number,
 ): Scenery {
-  const scenery: Scenery = { objects: [], occluders: [], goods: new Map(), stockLabels: new Map() };
+  const scenery: Scenery = {
+    objects: [],
+    occluders: [],
+    goods: new Map(),
+    stockLabels: new Map(),
+    shelfBodies: [],
+  };
   const place = (object: Container, x: number, y: number) => {
     object.zIndex = depthOf(x + 0.5, y + 0.5);
     scenery.objects.push(object);
@@ -173,6 +181,7 @@ export function createScenery(
     scenery.occluders.push(body, ...goods);
     scenery.goods.set(productId, goods);
     scenery.stockLabels.set(productId, stock);
+    scenery.shelfBodies.push({ tile, body });
   }
   return scenery;
 }
