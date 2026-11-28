@@ -196,6 +196,8 @@ export const id = {
     arrived: 'Pembeli datang',
     bought: 'Membeli',
     leftAngry: 'Pergi kesal',
+    groomed: 'Hewan digrooming',
+    groomingLeftAngry: 'Pelanggan grooming kesal',
     hint: 'Pesanan tiba pagi berikutnya. Pesan sebelum rak kosong.',
   },
 

@@ -404,6 +404,9 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
         sprite.body.y - BODY_CENTRE_OFFSET - local.y,
       );
       const depth = sprite.body.zIndex;
+      // Pets have no tooltip; their owner, right beside them, should get the hover.
+      const kind = shown.agents.get(id)?.kind;
+      if (kind && isPet(kind)) continue;
       if (distance > HOVER_RADIUS || (front && depth <= front.depth)) continue;
       if (hiddenByObject(local, depth)) continue;
       front = { id, depth };

@@ -7,7 +7,8 @@ import type { GameState, GroomingCustomer, PetKind, SimEvent } from '../core/typ
 import { addSatisfaction, bookSale, buyChance, demandFactor, scoreLeftAngry } from './customers';
 import { employeesOf } from './people';
 import { isStageOpen } from './progression';
-import { hasArrived, standingAt, walk, walkTo } from './walking';
+import { findPath } from '../world/pathfinding';
+import { currentTile, hasArrived, standingAt, walk, walkTo } from './walking';
 
 // Grooming (PLAN section 6, Phase 5): customers bring a pet, hand it over at a free table, wait
 // on the bench and pay at the table when a groomer is done; nobody grooms the pet in time, they
@@ -123,6 +124,9 @@ function wait(state: GameState, customer: GroomingCustomer, events: SimEvent[]):
   }
 }
 
+const isLeaving = (customer: GroomingCustomer) =>
+  customer.state === 'LEAVING' || customer.state === 'LEAVING_ANGRY';
+
 /** One tick for every grooming customer; those who walked out of the door are removed. */
 export function updateGrooming(state: GameState, events: SimEvent[]): void {
   for (const customer of state.groomingCustomers) {
@@ -143,9 +147,7 @@ export function updateGrooming(state: GameState, events: SimEvent[]): void {
     }
   }
   state.groomingCustomers = state.groomingCustomers.filter(
-    (customer) =>
-      !(customer.state === 'LEAVING' || customer.state === 'LEAVING_ANGRY') ||
-      !hasArrived(customer),
+    (customer) => !isLeaving(customer) || !hasArrived(customer),
   );
 }
 
@@ -164,13 +166,16 @@ function settleInstantly(
   profile: GroomingProfile,
   events: SimEvent[],
 ): void {
+  const closing = dayOf(state.tick) * TICKS_PER_DAY;
   const slot = earliestSlot(state);
-  if (!slot || slot.start - state.tick > profile.patience) {
-    countLeftAngry(state, customerId, events);
+  const start = slot?.start ?? Infinity;
+  if (start - state.tick > profile.patience) {
+    // Like agents: angry only if their patience runs out before closing sends them home.
+    if (state.tick + profile.patience < closing) countLeftAngry(state, customerId, events);
     return;
   }
   // Like agents at closing: a grooming that has not started by then does not happen.
-  if (slot.start >= dayOf(state.tick) * TICKS_PER_DAY) return;
+  if (!slot || start >= closing) return;
   state.tableFreeAtTick[slot.table] = slot.start + itemAt(services, profile.service).minutes;
   pay(state, customerId, profile.service, events);
 }
@@ -226,6 +231,11 @@ export function simulateGroomingArrivals(state: GameState, events: SimEvent[]): 
   }
 }
 
+function minutesToWalk(state: GameState, customer: GroomingCustomer, to: number): number {
+  const path = findPath(state.layout, currentTile(customer), to) ?? [];
+  return Math.ceil(path.length / config.customers.walkTilesPerTick);
+}
+
 /** Minutes the groomer at `table` still needs; 0 when nobody works there. */
 function minutesLeftAt(state: GameState, table: number): number {
   const job = state.jobs.find((item) => item.kind === 'GROOM' && item.target === table);
@@ -233,8 +243,6 @@ function minutesLeftAt(state: GameState, table: number): number {
   return groomer?.timer ?? 0;
 }
 
-const isLeaving = (customer: GroomingCustomer) =>
-  customer.state === 'LEAVING' || customer.state === 'LEAVING_ANGRY';
 const hasBeenServed = (customer: GroomingCustomer) => customer.groomingStarted || customer.groomed;
 
 /** Closing time: pets already being groomed are finished and paid for; the others go home with
@@ -261,11 +269,14 @@ export function settleWaitingGrooming(state: GameState, events: SimEvent[]): voi
     (customer) => !waiting.includes(customer),
   );
   for (const customer of state.groomingCustomers) {
-    if (!customer.groomingStarted || customer.groomed) continue;
-    const busyUntil = state.tick + minutesLeftAt(state, customer.table);
+    if (isLeaving(customer) || customer.table < 0) continue;
+    // A groomed pet stays on its table until the owner has walked over and paid.
+    const busyFor = customer.groomed
+      ? minutesToWalk(state, customer, itemAt(state.layout.groomingTables, customer.table).access)
+      : minutesLeftAt(state, customer.table);
     state.tableFreeAtTick[customer.table] = Math.max(
       itemAt(state.tableFreeAtTick, customer.table),
-      busyUntil,
+      state.tick + busyFor,
     );
   }
   for (const customer of waiting) {

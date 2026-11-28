@@ -324,13 +324,13 @@ export function resetStaffForNight(state: GameState): void {
   state.jobs = [];
 }
 
-/** Register desks a hired cashier can take: one per register, minus the owner's. */
 /** One groomer per grooming table: an extra one would never get work. */
 function freeGroomingTables(state: GameState): number {
   const groomers = employeesOf(state).filter((employee) => employee.role === 'groomer').length;
   return Math.max(0, state.layout.groomingTables.length - groomers);
 }
 
+/** Register desks a hired cashier can take: one per register, minus the owner's. */
 export function freeCashierDesks(state: GameState): number {
   const cashiers = employeesOf(state).filter((employee) => employee.role === 'cashier').length;
   return Math.max(0, state.layout.registers.length - 1 - cashiers);

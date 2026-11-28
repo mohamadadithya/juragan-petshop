@@ -10,6 +10,13 @@
     [id.today.arrived, String(snapshot.today.customersArrived)],
     [id.today.bought, String(snapshot.today.customersBought)],
     [id.today.leftAngry, String(snapshot.today.customersLeftAngry)],
+    // Grooming rows only once grooming is open (the services list is empty before).
+    ...(snapshot.services.length > 0
+      ? [
+          [id.today.groomed, String(snapshot.today.groomed)],
+          [id.today.groomingLeftAngry, String(snapshot.today.groomingLeftAngry)],
+        ]
+      : []),
   ]);
 </script>
 

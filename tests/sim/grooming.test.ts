@@ -256,6 +256,16 @@ describe('grooming visits', () => {
     ]);
   });
 
+  it('keeps the table of a groomed pet busy until its owner can collect it', () => {
+    const state = groomingDay();
+    hireGroomer(state);
+    const customer = spawnGroomingCustomer(state, { service: 0, pet: 'cat', patience: 120 });
+    while (!customer.groomed) tickGrooming(state);
+    applyCommands(state, [{ type: 'SET_CUSTOMER_MODE', mode: 'aggregate' }]);
+    expect(state.groomingCustomers).toEqual([customer]);
+    expect(state.tableFreeAtTick[customer.table]).toBeGreaterThan(state.tick);
+  });
+
   it('keeps tables booked in the aggregate model busy when the tab is shown again', () => {
     const state = groomingDay();
     hireGroomer(state);
@@ -274,14 +284,17 @@ describe('grooming visits', () => {
     state.reputation = 100;
     const closing = TICKS_PER_DAY;
     const before = { ...state.today };
-    // The last 20 minutes, many times over, with every table busy until after closing.
+    // The last 20 minutes, many times over, with every table busy until well after closing:
+    // like agents, they are sent home unscored, not angry (their patience lasts past closing).
     for (let round = 0; round < 400; round++) {
-      state.tableFreeAtTick = state.tableFreeAtTick.map(() => closing + 5);
+      state.tableFreeAtTick = state.tableFreeAtTick.map(() => closing + 100);
       state.tick = closing - 20 + (round % 19);
       simulateGroomingArrivals(state, []);
     }
     expect(state.today.groomingArrived).toBeGreaterThan(before.groomingArrived);
     expect(state.today.groomed).toBe(before.groomed);
+    expect(state.today.groomingLeftAngry).toBe(before.groomingLeftAngry);
+    expect(state.today.satisfactionCount).toBe(before.satisfactionCount);
   });
 
   it('only resets patience when a groomer stops a grooming that had started', () => {
