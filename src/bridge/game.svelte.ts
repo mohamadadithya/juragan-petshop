@@ -1,6 +1,6 @@
 import type { Command, DayReport, NameRuleViolation, SimEvent, UiSnapshot } from '../sim';
 import { listSaves, readSave, writeSave, type SlotListing } from '../persistence/saves';
-import { createWorldRenderer, type WorldRenderer } from '../render/world';
+import { createWorldRenderer, type Insets, type WorldRenderer } from '../render/world';
 import {
   SAVE_SLOTS,
   type AgentInfo,
@@ -68,6 +68,7 @@ class GameStore {
   #renderer: WorldRenderer | null = null;
   #world: WorldView | null = null;
   #lastFrame: ArrayBuffer | null = null;
+  #worldInsets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
   #hoverRequest: { agentId: number; x: number; y: number; requestedAt: number } | null = null;
 
   #send: SimWorker['send'] = (message) => {
@@ -160,6 +161,7 @@ class GameStore {
           return;
         }
         this.#renderer = renderer;
+        renderer.setInsets(this.#worldInsets);
         if (this.#world) renderer.setWorld(this.#world);
         if (this.#lastFrame) renderer.pushFrame(this.#lastFrame);
         renderer.onHover(this.#hover);
@@ -172,6 +174,12 @@ class GameStore {
       this.#renderer = null;
       this.hovered = null;
     };
+  };
+
+  /** Tells the renderer which parts of the world the floating UI covers. */
+  setWorldInsets = (insets: Insets) => {
+    this.#worldInsets = insets;
+    this.#renderer?.setInsets(insets);
   };
 
   #hover = (agentId: number | null, x: number, y: number) => {

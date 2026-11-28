@@ -5,7 +5,17 @@
   import { SPEEDS } from '../worker/protocol';
   import { formatClock, formatRupiah } from './format';
 
-  let { snapshot, onSave }: { snapshot: UiSnapshot; onSave: () => void } = $props();
+  let {
+    snapshot,
+    stockOpen,
+    onToggleStock,
+    onSave,
+  }: {
+    snapshot: UiSnapshot;
+    stockOpen: boolean;
+    onToggleStock: () => void;
+    onSave: () => void;
+  } = $props();
 
   const closed = $derived(game.report !== null);
   const speedLocked = $derived(closed || snapshot.status !== 'running');
@@ -50,6 +60,14 @@
   </div>
 
   <div class="actions">
+    <button
+      aria-expanded={stockOpen}
+      aria-controls="stock-panel"
+      class:primary={stockOpen}
+      onclick={onToggleStock}
+    >
+      {id.hud.stock}
+    </button>
     <button onclick={onSave}>{id.hud.save}</button>
     <button onclick={game.quitToMenu}>{id.hud.menu}</button>
   </div>
@@ -57,6 +75,7 @@
 
 <style>
   .hud {
+    background: rgb(255 255 255 / 92%);
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -85,5 +104,24 @@
   .actions {
     display: flex;
     gap: var(--space-1);
+  }
+
+  @media (max-width: 760px) {
+    .hud {
+      gap: var(--space-2) var(--space-4);
+      padding: var(--space-3);
+    }
+
+    .shop span {
+      display: none;
+    }
+
+    .shop h1 {
+      font-size: 1.05rem;
+    }
+
+    .stat strong {
+      font-size: 1rem;
+    }
   }
 </style>

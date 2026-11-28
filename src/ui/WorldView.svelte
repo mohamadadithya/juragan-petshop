@@ -28,8 +28,6 @@
   .world {
     width: 100%;
     height: 100%;
-    min-height: 360px;
-    border-radius: var(--radius);
     overflow: hidden;
     touch-action: none;
   }

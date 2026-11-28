@@ -38,6 +38,7 @@ export const id = {
     reputation: 'Reputasi',
     speedLabel: 'Kecepatan',
     closed: 'Tutup',
+    stock: 'Stok',
     save: 'Simpan',
     menu: 'Menu',
   },

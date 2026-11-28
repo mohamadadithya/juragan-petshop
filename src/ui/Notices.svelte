@@ -40,7 +40,8 @@
 <style>
   .notices {
     position: fixed;
-    right: var(--space-4);
+    left: 50%;
+    transform: translateX(-50%);
     bottom: var(--space-4);
     display: grid;
     gap: var(--space-2);

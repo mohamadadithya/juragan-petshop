@@ -43,8 +43,18 @@ interface AgentSprite {
 
 export type HoverListener = (agentId: number | null, clientX: number, clientY: number) => void;
 
+/** Screen pixels covered by UI floating over the canvas (HUD, panels). */
+export interface Insets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
 export interface WorldRenderer {
   setWorld(world: WorldView): void;
+  /** Frames the shop inside the part of the canvas the UI does not cover. */
+  setInsets(insets: Insets): void;
   pushFrame(buffer: ArrayBuffer): void;
   onHover(listener: HoverListener): void;
   destroy(): void;
@@ -114,6 +124,9 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
   let hoverListener: HoverListener = () => {};
   let hoveredId: number | null = null;
   let dragFrom: { x: number; y: number } | null = null;
+  let insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
+  /** Once the player pans or zooms, UI changes no longer move the camera. */
+  let cameraMoved = false;
 
   function clampCamera(): void {
     if (!world) return;
@@ -130,14 +143,16 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
   function fitCamera(): void {
     if (!world) return;
     const bounds = boundsOf(world, builtTiles(world));
+    const visibleWidth = Math.max(1, app.screen.width - insets.left - insets.right);
+    const visibleHeight = Math.max(1, app.screen.height - insets.top - insets.bottom);
     const scale = Math.min(
       ZOOM_LIMITS.max,
-      (app.screen.width * 0.9) / bounds.width,
-      (app.screen.height * 0.85) / (bounds.height + ISO_TILE.height * 2),
+      (visibleWidth * 0.9) / bounds.width,
+      (visibleHeight * 0.85) / (bounds.height + ISO_TILE.height * 2),
     );
     camera.scale.set(scale);
-    camera.x = (app.screen.width - bounds.width * scale) / 2 - bounds.x * scale;
-    camera.y = (app.screen.height - bounds.height * scale) / 2 - bounds.y * scale;
+    camera.x = insets.left + (visibleWidth - bounds.width * scale) / 2 - bounds.x * scale;
+    camera.y = insets.top + (visibleHeight - bounds.height * scale) / 2 - bounds.y * scale;
     clampCamera();
   }
 
@@ -239,6 +254,7 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
   app.stage.on('pointermove', (event: FederatedPointerEvent) => {
     if (dragFrom) {
       camera.position.set(event.global.x - dragFrom.x, event.global.y - dragFrom.y);
+      cameraMoved = true;
       clampCamera();
     }
     const id = agentAt(event.global.x, event.global.y);
@@ -258,6 +274,7 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
     camera.scale.set(scale);
     camera.x = pointer.x - before.x * scale;
     camera.y = pointer.y - before.y * scale;
+    cameraMoved = true;
     clampCamera();
   };
   app.canvas.addEventListener('wheel', onWheel, { passive: false });
@@ -276,6 +293,10 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
       objects = createObjects(next);
       sortedLayer.addChild(...objects);
       fitCamera();
+    },
+    setInsets(next) {
+      insets = next;
+      if (!cameraMoved) fitCamera();
     },
     pushFrame(buffer) {
       const { agents } = decodeRenderFrame(buffer);
