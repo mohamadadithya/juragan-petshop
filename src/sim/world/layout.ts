@@ -10,6 +10,8 @@ export const TILE = {
   COUNTER: 5,
   CASHIER: 6,
   QUEUE: 7,
+  WAREHOUSE: 8,
+  BREAK: 9,
 } as const;
 
 export type TileKind = keyof typeof TILE;
@@ -32,9 +34,17 @@ const TILE_BY_CHAR: Record<string, number> = {
   C: TILE.COUNTER,
   K: TILE.CASHIER,
   Q: TILE.QUEUE,
+  G: TILE.WAREHOUSE,
+  R: TILE.BREAK,
 };
 
-const WALKABLE: ReadonlySet<number> = new Set([TILE.FLOOR, TILE.DOOR, TILE.QUEUE]);
+const WALKABLE: ReadonlySet<number> = new Set([
+  TILE.FLOOR,
+  TILE.DOOR,
+  TILE.QUEUE,
+  TILE.CASHIER,
+  TILE.BREAK,
+]);
 
 export const tileIndex = (layout: Pick<Layout, 'width'>, x: number, y: number) =>
   y * layout.width + x;
@@ -72,6 +82,26 @@ function queueInOrder(layout: Layout, counter: number): number[] {
   return queue;
 }
 
+const tilesOf = (tiles: readonly number[], code: number) =>
+  tiles.flatMap((tile, index) => (tile === code ? [index] : []));
+
+function walkableNeighbour(layout: Layout, tile: number): number | undefined {
+  return neighbours(layout, tile).find((neighbour) => isWalkable(layout, neighbour));
+}
+
+/** Each counter with the cashier spot behind it and the queue tile in front of it. */
+function registersOf(layout: Layout): Layout['registers'] {
+  return tilesOf(layout.tiles, TILE.COUNTER).map((counter) => {
+    const around = neighbours(layout, counter);
+    const cashier = around.find((tile) => layout.tiles[tile] === TILE.CASHIER);
+    const service = around.find((tile) => layout.tiles[tile] === TILE.QUEUE);
+    if (cashier === undefined || service === undefined) {
+      throw new Error(`Counter at tile ${counter} needs a cashier spot and a queue tile`);
+    }
+    return { counter, cashier, service };
+  });
+}
+
 /** Turns a map definition into a layout with its points of interest. Missing points are -1. */
 export function parseLayout(map: MapDefinition): Layout {
   const height = map.rows.length;
@@ -91,12 +121,13 @@ export function parseLayout(map: MapDefinition): Layout {
     tiles,
     shelves: [],
     door: tiles.indexOf(TILE.DOOR),
-    counter: tiles.indexOf(TILE.COUNTER),
-    cashier: tiles.indexOf(TILE.CASHIER),
+    registers: [],
     queue: [],
+    warehouse: -1,
+    breakSpots: tilesOf(tiles, TILE.BREAK),
   };
 
-  const shelfTiles = tiles.flatMap((tile, index) => (tile === TILE.SHELF ? [index] : []));
+  const shelfTiles = tilesOf(tiles, TILE.SHELF);
   if (shelfTiles.length !== map.shelfProducts.length) {
     throw new Error('Every shelf tile needs exactly one product');
   }
@@ -105,13 +136,24 @@ export function parseLayout(map: MapDefinition): Layout {
     throw new Error('Each product may appear on a shelf only once');
   }
   layout.shelves = shelfTiles.map((tile, index) => {
-    const access = neighbours(layout, tile).find((neighbour) => isWalkable(layout, neighbour));
+    const access = walkableNeighbour(layout, tile);
     const productId = map.shelfProducts[index];
     if (access === undefined || productId === undefined) {
       throw new Error(`Shelf at tile ${tile} has no walkable access tile`);
     }
     return { productId, tile, access };
   });
-  if (layout.counter >= 0) layout.queue = queueInOrder(layout, layout.counter);
+  layout.registers = registersOf(layout);
+  const firstCounter = layout.registers[0]?.counter;
+  if (firstCounter !== undefined) layout.queue = queueInOrder(layout, firstCounter);
+  const warehouseTile = tiles.indexOf(TILE.WAREHOUSE);
+  if (warehouseTile >= 0) layout.warehouse = walkableNeighbour(layout, warehouseTile) ?? -1;
   return layout;
+}
+
+/** Where people stand to use the shelf of `productId`. */
+export function shelfAccess(layout: Layout, productId: string): number {
+  const shelf = layout.shelves.find((item) => item.productId === productId);
+  if (!shelf) throw new Error(`No shelf for ${productId}`);
+  return shelf.access;
 }

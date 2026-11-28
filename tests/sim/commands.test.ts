@@ -31,15 +31,15 @@ describe('BUY_STOCK', () => {
     expect(state.pendingOrders[0]?.arrivalDay).toBe(arrivalDay);
   });
 
-  it('keeps shelf + pending within shelf capacity', () => {
+  it('keeps shelf + warehouse + pending within shelf and warehouse capacity', () => {
     const state = newGame();
     state.money = Number.MAX_SAFE_INTEGER;
     const buy = { type: 'BUY_STOCK', productId: 'pet-toy', packs: 1 } as const;
     const packSize = products.find((product) => product.id === 'pet-toy')?.packSize ?? 0;
-    const packsToFill = config.shelfCapacity / packSize;
+    const packsToFill = (config.shelfCapacity + config.warehouseCapacity) / packSize;
     expect(applyCommand(state, { ...buy, packs: packsToFill - 1 })).toBe(null);
     expect(applyCommand(state, buy)).toBe(null);
-    expect(applyCommand(state, buy)).toBe('SHELF_FULL');
+    expect(applyCommand(state, buy)).toBe('STORAGE_FULL');
   });
 
   it('rejects orders it cannot pay for', () => {

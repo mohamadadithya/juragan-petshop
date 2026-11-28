@@ -15,6 +15,7 @@ import {
 import { dayOf, hourOf, isWeekend, TICKS_PER_HOUR } from '../core/time';
 import type { CustomerProfile, GameState, SimEvent } from '../core/types';
 import { spawnCustomer } from './agents';
+import { isRegisterManned } from './staff';
 
 // Customer rules shared by both modes (PLAN section 7): agents walk through the shop,
 // the aggregate mode resolves each visit instantly with the same decisions.
@@ -144,6 +145,17 @@ export interface InstantVisit {
   serviceMinutes: number;
 }
 
+/** The manned register that can serve soonest (the owner's register is always manned). */
+function earliestRegister(state: GameState): number {
+  let earliest = 0;
+  state.checkoutFreeAtTick.forEach((freeAt, register) => {
+    if (isRegisterManned(state, register) && freeAt < itemAt(state.checkoutFreeAtTick, earliest)) {
+      earliest = register;
+    }
+  });
+  return earliest;
+}
+
 /**
  * The aggregate model's rule for the rest of a visit, all in this tick: look at the remaining
  * shelves, then pay or leave angry, with the cashier modelled as a queue in time.
@@ -161,14 +173,15 @@ export function settleInstantly(state: GameState, visit: InstantVisit, events: S
     addSatisfaction(state, satisfaction);
     return;
   }
-  const serviceStart = Math.max(state.tick, state.cashierFreeAtTick);
+  const register = earliestRegister(state);
+  const serviceStart = Math.max(state.tick, itemAt(state.checkoutFreeAtTick, register));
   if (serviceStart - state.tick > visit.patience) {
     leaveAngry(state, visit.customerId, basket, events);
     return;
   }
   // Agents take one step up to the counter between customers; the cashier waits meanwhile.
   const stepUpMinutes = 1 / config.customers.walkTilesPerTick;
-  state.cashierFreeAtTick = serviceStart + visit.serviceMinutes + stepUpMinutes;
+  state.checkoutFreeAtTick[register] = serviceStart + visit.serviceMinutes + stepUpMinutes;
   checkout(state, basket, satisfaction, events);
 }
 

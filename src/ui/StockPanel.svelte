@@ -10,7 +10,11 @@
   <h2>{id.stock.title}</h2>
   <ul>
     {#each snapshot.products as product (product.productId)}
-      <StockRow {product} shelfCapacity={snapshot.shelfCapacity} />
+      <StockRow
+        {product}
+        shelfCapacity={snapshot.shelfCapacity}
+        warehouseCapacity={snapshot.warehouseCapacity}
+      />
     {/each}
   </ul>
 </section>

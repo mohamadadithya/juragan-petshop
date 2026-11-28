@@ -1,6 +1,7 @@
 <script lang="ts">
   import { game } from '../bridge/game.svelte';
   import { id } from '../i18n/id';
+  import { agentTooltip } from './agentTooltip';
 
   let host: HTMLDivElement;
 
@@ -17,10 +18,10 @@
 
 {#if game.hovered}
   {@const { info, x, y } = game.hovered}
+  {@const tooltip = agentTooltip(info)}
   <div class="tooltip card" style:left={`${x + 14}px`} style:top={`${y + 14}px`} role="tooltip">
-    <strong>{info.kind === 'owner' ? `${info.name} (${id.world.owner})` : info.name}</strong>
-    <span class="muted">{id.world.states[info.state]}</span>
-    {#if info.items > 0}<span class="muted">{id.world.items(info.items)}</span>{/if}
+    <strong>{tooltip.title}</strong>
+    {#each tooltip.lines as line (line)}<span class="muted">{line}</span>{/each}
   </div>
 {/if}
 

@@ -3,7 +3,9 @@ import {
   createGame,
   createUiSnapshot,
   customerName,
+  drawCandidates,
   drawProfile,
+  employeesOf,
   renderAgents,
   spawnCustomer,
   step,
@@ -38,7 +40,7 @@ export interface SimLoopOptions {
   now: () => number;
   /** Wall-clock time for the save file's savedAt. */
   wallClock: () => number;
-  /** Dev builds: PERF messages and DEV_KEEP_AGENTS. */
+  /** Dev builds: PERF messages, DEV_KEEP_AGENTS and DEV_HIRE_STAFF. */
   devTools: boolean;
 }
 
@@ -59,10 +61,24 @@ function toPerfStats(tickDurations: number[], elapsedMs: number, agents: number)
 function agentInfo(state: GameState, agentId: number): AgentInfo | null {
   const agent = renderAgents(state).find((item) => item.id === agentId);
   if (!agent) return null;
-  const customer = state.customers.find((item) => item.id === agentId);
-  const name =
-    agent.kind === 'owner' ? createUiSnapshot(state).ownerName : customerName(state.seed, agentId);
-  return { name, kind: agent.kind, state: agent.state, items: customer?.basket.length ?? 0 };
+  if (agent.kind === 'owner') {
+    return { name: createUiSnapshot(state).ownerName, kind: 'owner', state: agent.state, items: 0 };
+  }
+  if (agent.kind === 'customer') {
+    const customer = state.customers.find((item) => item.id === agentId);
+    return {
+      name: customerName(state.seed, agentId),
+      kind: 'customer',
+      state: agent.state,
+      items: customer?.basket.length ?? 0,
+    };
+  }
+  const employee = state.people.find(
+    (person) => person.role !== 'owner' && person.agentId === agentId,
+  );
+  const staff = createUiSnapshot(state).staff.find((item) => item.id === employee?.id);
+  if (!staff) return null;
+  return { name: staff.name, kind: staff.role, state: staff.state, task: staff.task };
 }
 
 export function createSimLoop({ post, now, wallClock, devTools }: SimLoopOptions) {
@@ -150,6 +166,16 @@ export function createSimLoop({ post, now, wallClock, devTools }: SimLoopOptions
     start(loaded);
   }
 
+  /** Hires through the normal command, drawing extra hiring lists when one runs out. */
+  function hireStaffForDev(game: GameState, count: number): void {
+    while (game.status === 'running' && employeesOf(game).length < count) {
+      if (game.candidates.length === 0) drawCandidates(game);
+      const [candidate] = game.candidates;
+      if (!candidate) return;
+      apply(game, { type: 'HIRE_STAFF', candidateId: candidate.id });
+    }
+  }
+
   function keepCustomers(game: GameState): void {
     while (game.customers.length < keepAgents) {
       spawnCustomer(game, drawProfile(game.rng.customers));
@@ -181,7 +207,8 @@ export function createSimLoop({ post, now, wallClock, devTools }: SimLoopOptions
 
   function reportPerf(at: number): void {
     if (!devTools || at - lastPerfAt < PERF_INTERVAL_MS) return;
-    const agents = state?.customers.length ?? 0;
+    // Everyone who walks: customers and staff (the owner stays at the register).
+    const agents = state ? state.customers.length + employeesOf(state).length : 0;
     post({ type: 'PERF', stats: toPerfStats(tickDurations, at - lastPerfAt, agents) });
     tickDurations = [];
     lastPerfAt = at;
@@ -228,6 +255,9 @@ export function createSimLoop({ post, now, wallClock, devTools }: SimLoopOptions
         return;
       case 'DEV_KEEP_AGENTS':
         if (devTools) keepAgents = message.count;
+        return;
+      case 'DEV_HIRE_STAFF':
+        if (devTools && state) hireStaffForDev(state, message.count);
         return;
     }
   }

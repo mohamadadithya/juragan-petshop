@@ -3,14 +3,16 @@ import { config } from './config';
 import { products, type ProductId } from './content/products';
 import { itemAt } from './core/array';
 import { dayOf, dayOfWeek, hourOf, isClosed, TICKS_PER_HOUR } from './core/time';
-import type { GameState } from './core/types';
+import type { Candidate, Employee, GameState, StaffRole, StaffState } from './core/types';
 import { maxOrderPacks, packCost, pendingQuantity } from './systems/inventory';
+import { employeesOf } from './systems/people';
 
 // The small, UI-ready view of GameState sent to the main thread at most 4 times per second.
 
 export interface ProductSnapshot {
   productId: ProductId;
   shelf: number;
+  warehouse: number;
   pending: number;
   price: number;
   referencePrice: number;
@@ -19,6 +21,22 @@ export interface ProductSnapshot {
   packCost: number;
   maxPrice: number;
   maxOrderPacks: number;
+}
+
+export type StaffTask =
+  { kind: 'RESTOCK'; productId: ProductId } | { kind: 'SERVE_CHECKOUT'; register: number };
+
+export interface StaffSnapshot {
+  id: string;
+  name: string;
+  role: StaffRole;
+  dailyWage: number;
+  walkTilesPerTick: number;
+  hiredOnDay: number;
+  state: StaffState;
+  /** Whole points, 0-100. */
+  energy: number;
+  task: StaffTask | null;
 }
 
 /** preparing: before day 1 opens; open: during a day; night: closed between two days. */
@@ -43,12 +61,37 @@ export interface UiSnapshot {
   money: number;
   reputation: number;
   shelfCapacity: number;
+  warehouseCapacity: number;
   products: ProductSnapshot[];
+  staff: StaffSnapshot[];
+  candidates: Candidate[];
+  maxStaff: number;
   today: {
     revenue: number;
     customersArrived: number;
     customersBought: number;
     customersLeftAngry: number;
+  };
+}
+
+function taskOf(state: GameState, employee: Employee): StaffTask | null {
+  const job = state.jobs.find((item) => item.id === employee.jobId);
+  if (!job) return null;
+  if (job.kind === 'SERVE_CHECKOUT') return { kind: job.kind, register: job.target };
+  return { kind: job.kind, productId: itemAt(state.inventory, job.target).productId };
+}
+
+function staffSnapshot(state: GameState, employee: Employee): StaffSnapshot {
+  return {
+    id: employee.id,
+    name: employee.name,
+    role: employee.role,
+    dailyWage: employee.dailyWage,
+    walkTilesPerTick: employee.walkTilesPerTick,
+    hiredOnDay: employee.hiredOnDay,
+    state: employee.state,
+    energy: Math.round(employee.energy),
+    task: taskOf(state, employee),
   };
 }
 
@@ -68,9 +111,11 @@ export function createUiSnapshot(state: GameState): UiSnapshot {
     money: state.money,
     reputation: state.reputation,
     shelfCapacity: config.shelfCapacity,
+    warehouseCapacity: config.warehouseCapacity,
     products: products.map((product, index) => ({
       productId: product.id,
       shelf: itemAt(state.inventory, index).shelf,
+      warehouse: itemAt(state.inventory, index).warehouse,
       pending: pendingQuantity(state, product.id),
       price: itemAt(state.inventory, index).price,
       referencePrice: product.referencePrice,
@@ -80,6 +125,9 @@ export function createUiSnapshot(state: GameState): UiSnapshot {
       maxPrice: maxPriceOf(product),
       maxOrderPacks: maxOrderPacks(state, product),
     })),
+    staff: employeesOf(state).map((employee) => staffSnapshot(state, employee)),
+    candidates: state.candidates.map((candidate) => ({ ...candidate })),
+    maxStaff: config.staff.maxStaff,
     today: {
       revenue: today.revenue,
       customersArrived: today.customersArrived,

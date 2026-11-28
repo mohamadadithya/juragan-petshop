@@ -1,5 +1,5 @@
 import { Graphics, Text, type Renderer, type Texture } from 'pixi.js';
-import type { ProductId, RenderAgent } from '../sim';
+import type { ProductId, RenderAgent, StaffRole } from '../sim';
 import { INK } from './iso';
 
 // Characters and products drawn in code (isometric style): every texture has its feet or base
@@ -12,6 +12,11 @@ const PANTS = 0x4a4f63;
 const SHIRTS = [0x3f8f85, 0xe0874b, 0x6c8ed4, 0xd9677e, 0x8fb35a, 0xa678c8] as const;
 const OWNER_APRON = 0xe8833a;
 const OWNER_SHIRT = 0xfaf4ea;
+/** Staff uniforms: a shirt with an apron or vest in the role's colour. */
+const STAFF_UNIFORMS: Record<StaffRole, { shirt: number; apron: number }> = {
+  cashier: { shirt: 0xfaf4ea, apron: 0x2f7f75 },
+  stocker: { shirt: 0x4d6a9c, apron: 0xf2c14e },
+};
 const EMOTE_COLORS = { happy: 0x2f8a4b, confused: 0xe0a526, angry: 0xc0412f } as const;
 const EMOTE_GLYPHS = { happy: '♥', confused: '?', angry: '!' } as const;
 const SOFT_OUTLINE = { color: INK, width: 1, alpha: 0.35 };
@@ -39,6 +44,7 @@ export interface Outfit {
 export interface AgentTextures {
   customers: Outfit[];
   owner: Outfit;
+  staff: Record<StaffRole, Outfit>;
   emote: Record<VisibleEmote, Texture>;
   products: Record<ProductId, Texture>;
 }
@@ -236,6 +242,10 @@ export function createAgentTextures(renderer: Renderer, resolution: number): Age
   return {
     customers: SHIRTS.map((shirt) => outfit(shirt)),
     owner: outfit(OWNER_SHIRT, OWNER_APRON),
+    staff: {
+      cashier: outfit(STAFF_UNIFORMS.cashier.shirt, STAFF_UNIFORMS.cashier.apron),
+      stocker: outfit(STAFF_UNIFORMS.stocker.shirt, STAFF_UNIFORMS.stocker.apron),
+    },
     emote: {
       happy: emoteTexture(renderer, resolution, 'happy'),
       confused: emoteTexture(renderer, resolution, 'confused'),

@@ -211,11 +211,16 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
     }
   }
 
+  function outfitOf(agent: RenderAgent) {
+    if (agent.kind === 'owner') return textures.owner;
+    if (agent.kind === 'customer') {
+      return textures.customers[agent.id % textures.customers.length] ?? textures.owner;
+    }
+    return textures.staff[agent.kind];
+  }
+
   function bodyTexture(agent: RenderAgent) {
-    const outfit =
-      agent.kind === 'owner'
-        ? textures.owner
-        : (textures.customers[agent.id % textures.customers.length] ?? textures.owner);
+    const outfit = outfitOf(agent);
     const { view } = FACING_VIEW[agent.facing];
     return view === 'back' ? outfit.back : outfit.front[agent.emote];
   }

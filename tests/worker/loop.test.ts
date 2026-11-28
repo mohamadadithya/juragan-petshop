@@ -262,6 +262,40 @@ describe('sim loop', () => {
     expect(countAgents(release)).toBeLessThan(50);
   });
 
+  it('hires staff for measurements in dev builds only', () => {
+    const dev = setup({ devTools: true });
+    dev.send(NEW_GAME);
+    dev.send({ type: 'DEV_HIRE_STAFF', count: 10 });
+    dev.send({ type: 'REQUEST_SAVE', slot: 'slot-1' });
+    const devState = decodeSave(dev.ofType('SAVE_DATA')[0]?.file ?? '').state;
+    expect(devState.people.filter((person) => person.role !== 'owner')).toHaveLength(10);
+
+    const release = setup();
+    release.send(NEW_GAME);
+    release.send({ type: 'DEV_HIRE_STAFF', count: 10 });
+    release.send({ type: 'REQUEST_SAVE', slot: 'slot-1' });
+    const releaseState = decodeSave(release.ofType('SAVE_DATA')[0]?.file ?? '').state;
+    expect(releaseState.people).toHaveLength(1);
+  });
+
+  it('describes hovered staff with their role and task', () => {
+    const world = setup({ devTools: true });
+    world.send(NEW_GAME);
+    world.send({ type: 'DEV_HIRE_STAFF', count: 1 });
+    world.send({ type: 'SET_SPEED', speed: 1 });
+    world.advance(300);
+    const frame = decodeRenderFrame(
+      world.ofType('RENDER_FRAME').at(-1)?.buffer ?? new ArrayBuffer(4),
+    );
+    const staff = frame.agents.find((agent) => agent.kind === 'cashier');
+    world.send({ type: 'REQUEST_AGENT_INFO', agentId: staff?.id ?? 0 });
+    expect(world.ofType('AGENT_INFO').at(-1)?.info).toMatchObject({
+      kind: 'cashier',
+      state: expect.any(String),
+      task: null,
+    });
+  });
+
   it('switches tabs on a bankrupt game without rejected-command notices', () => {
     const state = createGame({ seed: 3, ownerName: 'Sari', shopName: 'Toko Sari' });
     state.status = 'bankrupt';

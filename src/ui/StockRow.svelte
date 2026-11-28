@@ -4,7 +4,11 @@
   import type { ProductSnapshot } from '../sim';
   import { formatRupiah } from './format';
 
-  let { product, shelfCapacity }: { product: ProductSnapshot; shelfCapacity: number } = $props();
+  let {
+    product,
+    shelfCapacity,
+    warehouseCapacity,
+  }: { product: ProductSnapshot; shelfCapacity: number; warehouseCapacity: number } = $props();
 
   const name = $derived(id.products[product.productId]);
   // Each snapshot brings a new `product` object; deriving the number first means the draft
@@ -31,6 +35,8 @@
     <span class="muted">
       {id.stock.shelf}
       <span class="number">{product.shelf}/{shelfCapacity}</span>
+      · {id.stock.warehouse}
+      <span class="number">{product.warehouse}/{warehouseCapacity}</span>
       {#if product.pending > 0}
         · <span class="incoming">{id.stock.incoming(product.pending)}</span>
       {/if}

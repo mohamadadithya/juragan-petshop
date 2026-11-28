@@ -3,7 +3,7 @@ import { applyCommands, createGame, step, validateNewGame } from '@/sim';
 import { config } from '@/sim/config';
 import { products } from '@/sim/content/products';
 import { TICKS_PER_DAY } from '@/sim/core/time';
-import { deliverOrders } from '@/sim/systems/inventory';
+import { deliverOrders, fillShelvesAtOpening } from '@/sim/systems/inventory';
 import { newGame } from './helpers';
 
 describe('createGame', () => {
@@ -17,6 +17,7 @@ describe('createGame', () => {
       products.map((product) => ({
         productId: product.id,
         shelf: 0,
+        warehouse: 0,
         price: product.referencePrice,
       })),
     );
@@ -78,10 +79,12 @@ describe('step', () => {
   it('puts an order placed while preparing on the shelf when day 1 opens', () => {
     const state = newGame();
     applyCommands(state, [{ type: 'BUY_STOCK', productId: 'pet-toy', packs: 1 }]);
-    // The same order as the first step: commands, then deliveries at opening.
+    // The same order as the first step: commands, then deliveries and the owner's fill at opening.
     deliverOrders(state);
+    expect(state.inventory[4]).toMatchObject({ shelf: 0, warehouse: 10 });
+    fillShelvesAtOpening(state);
     expect(state.pendingOrders).toEqual([]);
-    expect(state.inventory[4]?.shelf).toBe(10);
+    expect(state.inventory[4]).toMatchObject({ shelf: 10, warehouse: 0 });
   });
 
   it('delivers an order placed during the day at the start of the next day', () => {
@@ -92,8 +95,20 @@ describe('step', () => {
     expect(state.inventory[4]?.shelf).toBe(0);
     expect(state.pendingOrders).toHaveLength(1);
 
-    deliverOrders(state);
+    step(state, []);
     expect(state.pendingOrders).toHaveLength(0);
     expect(state.inventory[4]?.shelf).toBe(10);
+  });
+
+  it('fills shelves from the warehouse at opening and keeps the rest in the warehouse', () => {
+    const state = newGame();
+    const [food, litter] = state.inventory;
+    if (!food || !litter) throw new Error('missing stock');
+    food.shelf = 40;
+    food.warehouse = 30;
+    litter.warehouse = 20;
+    fillShelvesAtOpening(state);
+    expect(food).toMatchObject({ shelf: config.shelfCapacity, warehouse: 20 });
+    expect(litter).toMatchObject({ shelf: 20, warehouse: 0 });
   });
 });

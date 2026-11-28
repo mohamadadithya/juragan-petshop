@@ -1,4 +1,11 @@
-import type { NameField, ProductId, RejectionReason, RenderAgent } from '../sim';
+import type {
+  NameField,
+  ProductId,
+  RejectionReason,
+  RenderAgent,
+  StaffRole,
+  StaffState,
+} from '../sim';
 import type { SaveSlot, Speed } from '../worker/protocol';
 
 // All player-facing text lives here (PLAN section 2).
@@ -39,6 +46,7 @@ export const id = {
     speedLabel: 'Kecepatan',
     closed: 'Tutup',
     stock: 'Stok',
+    staff: 'Karyawan',
     save: 'Simpan',
     menu: 'Menu',
   },
@@ -50,6 +58,7 @@ export const id = {
     money: '💰',
     reputation: '⭐',
     stock: '📦',
+    staff: '👥',
     save: '💾',
     menu: '☰',
   },
@@ -68,6 +77,7 @@ export const id = {
   stock: {
     title: 'Stok & harga',
     shelf: 'Rak',
+    warehouse: 'Gudang',
     incoming: (units: number) => `+${units} tiba pagi`,
     price: 'Harga jual',
     reference: (price: string) => `acuan ${price}`,
@@ -76,7 +86,42 @@ export const id = {
     packs: 'Pak',
     packSize: (units: number) => `isi ${units}`,
     order: (cost: string) => `Pesan · ${cost}`,
-    cannotOrder: 'Rak penuh atau uang kurang',
+    cannotOrder: 'Rak dan gudang penuh, atau uang kurang',
+  },
+
+  staff: {
+    title: 'Karyawan',
+    count: (count: number, max: number) => `${count}/${max} orang`,
+    empty: 'Belum ada karyawan. Pemilik melayani kasir dan mengisi rak setiap pagi.',
+    roles: { cashier: 'Kasir', stocker: 'Petugas stok' } satisfies Record<StaffRole, string>,
+    roleHints: {
+      cashier: 'Membuka kasir kedua saat ada antrean.',
+      stocker: 'Mengisi rak dari gudang saat rak tinggal sedikit.',
+    } satisfies Record<StaffRole, string>,
+    wage: (amount: string) => `${amount}/hari`,
+    speed: (tilesPerMinute: number) =>
+      `Langkah ${tilesPerMinute.toLocaleString('id-ID', { maximumFractionDigits: 2 })} petak/menit`,
+    energy: 'Energi',
+    states: {
+      IDLE: 'Menunggu tugas',
+      MOVING: 'Menuju tugas',
+      WORKING: 'Bekerja',
+      BREAK: 'Istirahat',
+    } satisfies Record<StaffState, string>,
+    restocking: (product: string) => `Mengisi rak ${product}`,
+    serving: (register: number) => `Menjaga kasir ${register + 1}`,
+    rename: 'Ganti nama',
+    renameLabel: (name: string) => `Nama baru untuk ${name}`,
+    saveName: 'Simpan',
+    cancel: 'Batal',
+    fire: 'Pecat',
+    confirmFire: 'Yakin pecat?',
+    fireHint: 'Dipecat saat toko buka: gaji hari ini tetap dibayar.',
+    candidatesTitle: 'Pelamar',
+    candidatesHint: 'Daftar pelamar diganti setiap malam. Gaji dipotong setiap akhir hari.',
+    noCandidates: 'Tidak ada pelamar lagi hari ini.',
+    hire: 'Rekrut',
+    full: 'Karyawan sudah penuh',
   },
 
   today: {
@@ -101,6 +146,8 @@ export const id = {
     revenue: 'Pendapatan',
     costOfGoods: 'Harga pokok (HPP)',
     operatingCosts: 'Sewa & operasional',
+    wages: 'Gaji karyawan',
+    wageLine: (name: string) => `Gaji — ${name}`,
     netProfit: 'Laba bersih',
     customers: (arrived: number, bought: number, leftAngry: number) =>
       `${arrived} pembeli datang, ${bought} membeli, ${leftAngry} pergi kesal`,
@@ -131,14 +178,20 @@ export const id = {
     UNKNOWN_COMMAND: 'Perintah tidak dikenal',
     UNKNOWN_PRODUCT: 'Produk tidak dikenal',
     INVALID_QUANTITY: 'Jumlah pesanan tidak valid',
-    SHELF_FULL: 'Rak tidak cukup untuk pesanan ini',
+    STORAGE_FULL: 'Rak dan gudang tidak cukup untuk pesanan ini',
     INSUFFICIENT_FUNDS: 'Uang tidak cukup',
     INVALID_PRICE: 'Harga tidak valid',
     INVALID_MODE: 'Mode simulasi tidak valid',
+    UNKNOWN_CANDIDATE: 'Pelamar itu sudah tidak ada',
+    STAFF_FULL: 'Karyawan sudah penuh',
+    UNKNOWN_PERSON: 'Orang itu tidak ada di toko',
+    CANNOT_FIRE_OWNER: 'Pemilik tidak bisa dipecat',
+    INVALID_NAME: 'Nama harus 2–24 karakter',
+    NAME_TAKEN: 'Nama itu sudah dipakai',
   } satisfies Record<RejectionReason, string>,
 
   world: {
-    label: 'Dunia toko: pembeli dan pemilik bergerak di kios',
+    label: 'Dunia toko: pembeli, pemilik, dan karyawan bergerak di kios',
     owner: 'Pemilik',
     /** Short product names on the signs in front of the shelves. */
     shelfNames: {
@@ -160,6 +213,8 @@ export const id = {
       LEAVING: 'Pulang dengan belanjaan',
       LEAVING_EMPTY_HANDED: 'Pulang tanpa belanja',
       LEAVING_ANGRY: 'Pergi kesal',
+      MOVING: 'Menuju tugas',
+      BREAK: 'Istirahat',
     } satisfies Record<RenderAgent['state'], string>,
   },
 

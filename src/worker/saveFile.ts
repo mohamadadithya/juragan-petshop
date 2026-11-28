@@ -1,4 +1,4 @@
-import { createUiSnapshot, type GameState } from '../sim';
+import { createUiSnapshot, drawCandidates, type GameState } from '../sim';
 import { STARTING_MAP } from '../sim/content/maps';
 import { parseLayout } from '../sim/world/layout';
 import { SCHEMA_VERSION, type SaveFile, type SaveListing } from './protocol';
@@ -40,6 +40,30 @@ const MIGRATIONS: Record<number, (save: VersionedSave) => VersionedSave> = {
           : save.state.pendingOrders,
     },
   }),
+  // Phase 4: staff, jobs, the warehouse and a second register. The map grew a back room, so the
+  // layout is rebuilt; customers still in the shop are dropped, their paths belong to the old map.
+  3: (save) => {
+    const { cashierFreeAtTick, ...state } = save.state;
+    const layout = parseLayout(STARTING_MAP);
+    const freeAt = typeof cashierFreeAtTick === 'number' ? cashierFreeAtTick : save.tick;
+    const inventory = Array.isArray(state.inventory) ? state.inventory : [];
+    const today = typeof state.today === 'object' && state.today !== null ? state.today : {};
+    const migrated = {
+      ...state,
+      candidates: [],
+      nextPersonNumber: 2,
+      jobs: [],
+      nextJobId: 1,
+      inventory: inventory.map((stock: Record<string, unknown>) => ({ ...stock, warehouse: 0 })),
+      checkoutFreeAtTick: layout.registers.map(() => freeAt),
+      layout,
+      customers: [],
+      today: { ...today, wages: [] },
+    };
+    // The hiring list comes from the save's own `people` stream, as in a new game.
+    drawCandidates(migrated as unknown as GameState);
+    return { ...save, schemaVersion: 4, state: migrated };
+  },
 };
 
 function isVersionedSave(value: unknown): value is VersionedSave {

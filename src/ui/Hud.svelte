@@ -4,16 +4,17 @@
   import type { UiSnapshot } from '../sim';
   import { SPEEDS } from '../worker/protocol';
   import { formatClock, formatRupiah } from './format';
+  import type { SidePanel } from './sidePanel';
 
   let {
     snapshot,
-    stockOpen,
-    onToggleStock,
+    panel,
+    onTogglePanel,
     onSave,
   }: {
     snapshot: UiSnapshot;
-    stockOpen: boolean;
-    onToggleStock: () => void;
+    panel: SidePanel | null;
+    onTogglePanel: (panel: SidePanel) => void;
     onSave: () => void;
   } = $props();
 
@@ -67,18 +68,34 @@
 
   <div class="actions">
     <button
-      aria-expanded={stockOpen}
-      aria-controls="stock-panel"
-      class:primary={stockOpen}
-      onclick={onToggleStock}
+      aria-expanded={panel === 'stock'}
+      aria-controls="side-panel"
+      class:primary={panel === 'stock'}
+      onclick={() => onTogglePanel('stock')}
     >
-      <span class="icon" aria-hidden="true">{id.hudIcons.stock}</span>{id.hud.stock}
+      <span class="icon" aria-hidden="true">{id.hudIcons.stock}</span><span class="label">
+        {id.hud.stock}
+      </span>
+    </button>
+    <button
+      aria-expanded={panel === 'staff'}
+      aria-controls="side-panel"
+      class:primary={panel === 'staff'}
+      onclick={() => onTogglePanel('staff')}
+    >
+      <span class="icon" aria-hidden="true">{id.hudIcons.staff}</span><span class="label">
+        {id.hud.staff}
+      </span>
     </button>
     <button onclick={onSave}>
-      <span class="icon" aria-hidden="true">{id.hudIcons.save}</span>{id.hud.save}
+      <span class="icon" aria-hidden="true">{id.hudIcons.save}</span><span class="label">
+        {id.hud.save}
+      </span>
     </button>
     <button onclick={game.quitToMenu}>
-      <span class="icon" aria-hidden="true">{id.hudIcons.menu}</span>{id.hud.menu}
+      <span class="icon" aria-hidden="true">{id.hudIcons.menu}</span><span class="label">
+        {id.hud.menu}
+      </span>
     </button>
   </div>
 </header>
@@ -113,6 +130,7 @@
   .speeds,
   .actions {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--space-1);
   }
 
@@ -137,6 +155,20 @@
 
     .stat strong {
       font-size: 1rem;
+    }
+
+    /* Icons only, so the actions fit on one row; the text stays for screen readers. */
+    .actions .label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .actions .icon {
+      margin-right: 0;
     }
   }
 </style>

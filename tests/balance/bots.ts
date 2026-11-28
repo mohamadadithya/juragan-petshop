@@ -18,10 +18,14 @@ function setPrices(priceMultiplier: number): Bot {
     });
 }
 
+/** Orders back up to one shelf's worth: bots keep no warehouse stock and hire nobody, so the
+ *  owner's morning fill does all their restocking, as before the warehouse existed. */
 function restock(state: GameState): Command[] {
   return products.flatMap((product): Command[] => {
-    if (onHand(state, product.id) >= config.shelfCapacity * RESTOCK_BELOW_SHARE) return [];
-    const packs = packsThatFit(state, product);
+    const units = onHand(state, product.id);
+    if (units >= config.shelfCapacity * RESTOCK_BELOW_SHARE) return [];
+    const shelfPacks = Math.floor((config.shelfCapacity - units) / product.packSize);
+    const packs = Math.min(packsThatFit(state, product), shelfPacks);
     return packs > 0 ? [{ type: 'BUY_STOCK', productId: product.id, packs }] : [];
   });
 }
