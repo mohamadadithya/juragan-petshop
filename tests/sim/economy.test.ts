@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { config } from '@sim/config';
 import { step, type SimEvent } from '@sim';
 import { TICKS_PER_DAY } from '@sim/core/time';
 import { endDay } from '@sim/systems/economy';
@@ -19,10 +20,10 @@ describe('endDay', () => {
         operatingCosts: 175_000,
         netProfit: -175_000,
         customersBought: 0,
-        money: 10_000_000 - 175_000,
+        money: config.startingCapital - 175_000,
       },
     });
-    expect(state.money).toBe(10_000_000 - 175_000);
+    expect(state.money).toBe(config.startingCapital - 175_000);
     expect(state.today.customersArrived).toBe(0);
   });
 

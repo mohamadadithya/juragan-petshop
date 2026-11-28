@@ -10,3 +10,20 @@
 - `idb-keyval` belum dipasang; masuk saat save/load di Fase 2.
 - Demo: https://mohamadadithya.github.io/juragan-petshop/ (menampilkan "PONG dari worker").
 - CI run pertama gagal di job `deploy`: environment `github-pages` hanya mengizinkan branch `master` karena Pages diaktifkan sebelum ada setting branch. Branch policy `main` ditambahkan, lalu job di-rerun dan sukses.
+
+## Fase 1 — Inti simulasi headless (2026-11-28)
+
+- `src/sim`: RNG sfc32 ber-seed dengan stream per sistem (state RNG ikut tersimpan di `GameState`), waktu per tick, ledger, inventory + pesanan supplier, pembeli mode agregat, reputasi, laporan harian, bangkrut, command `BUY_STOCK`/`SET_PRICE`, `hashState`.
+- Keputusan desain (disetujui):
+  - Mode agregat mengambil sampel pembeli per jam (Poisson, lalu daftar keinginan, sensitivitas harga, dan antrean satu kasir), supaya stok tetap bilangan bulat.
+  - Kepuasan per item: dibeli 1, kemahalan 0,5, rak kosong 0; pergi kesal 0; hari tanpa pembeli tidak mengubah reputasi.
+  - Pesanan supplier dibayar saat dipesan, tiba pukul 08.00 esok hari; rak awal kosong; hari 1 = Senin.
+- Bukti DoD: hash identik setelah 90 hari; invarian 1, 2, 3, 6, 7 lulus fast-check 1.000 run; coverage `src/sim` 98,17% lines; 365 hari headless 51–59 ms.
+- Balancing (median 20 seed, 60 hari). Dengan angka awal PLAN, Pasif baru bangkrut di hari 60, Serakah tidak pernah bangkrut, dan reputasi Wajar jatuh ke 1,2 karena rak 20 selalu kosong. Grid modal 2–3 juta × rak 30–60 diuji:
+  - Rak 45 dan 60: Serakah terburuk baru bangkrut di hari 35 dan 40.
+  - Rak 55: reputasi Wajar mentok di 100.
+  - Modal 3 juta: Pasif bangkrut tepat di hari 20, jadi gagal pita `< 20`.
+  - Dipilih **modal Rp 2.500.000, rak 50**: Wajar laba pertama hari 2, 0 seed bangkrut, reputasi hari 60 di 82–90; Pasif bangkrut hari 17; Serakah hari 12 (semua seed 3–25); Murah < Wajar.
+- Pita "pergi kesal 5–15%" ditunda ke Fase 3: kasir tunggal di mode agregat hampir tidak pernah penuh (0–2% di semua kombinasi yang diuji).
+- Catatan ke depan: dengan angka ini bot Wajar mencapai syarat unlock Toko (omzet Rp 50 juta + reputasi ≥ 50) di hari 13–20, median 17. Target Fase 5 hari 8–14, jadi perlu tuning di sana.
+- 3 hal yang perlu diperhatikan di Fase 2: bot Murah (0,8×) bangkrut karena margin terlalu tipis; Serakah bisa bangkrut secepat hari 3 karena modal habis untuk stok awal; harga pokok memakai harga supplier saat ini (shortcut sampai event harga supplier di Fase 5).

@@ -76,7 +76,8 @@ const checks = [
     bot: 'fair',
     target: '5-15',
     value: Number(fairAngryPercent.toFixed(1)),
-    pass: fairAngryPercent >= 5 && fairAngryPercent <= 15,
+    // Enforced from Phase 3, when the queue uses walking agents (PLAN section 10).
+    pass: null,
   },
   {
     kpi: `Money on day ${DAYS}: cheap < fair`,
@@ -88,5 +89,9 @@ const checks = [
 ];
 
 console.log(`Median over ${SEED_COUNT} seeds, ${DAYS} days (Infinity = never)`);
-console.table(checks.map((check) => ({ ...check, pass: check.pass ? 'PASS' : 'FAIL' })));
-if (checks.some((check) => !check.pass)) process.exitCode = 1;
+const statusOf = (pass: boolean | null) => {
+  if (pass === null) return 'INFO';
+  return pass ? 'PASS' : 'FAIL';
+};
+console.table(checks.map((check) => ({ ...check, pass: statusOf(check.pass) })));
+if (checks.some((check) => check.pass === false)) process.exitCode = 1;

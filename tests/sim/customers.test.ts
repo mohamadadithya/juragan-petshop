@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { config } from '@sim/config';
 import type { GameState, SimEvent } from '@sim';
 import { products } from '@sim/content/products';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from '@sim/core/time';
@@ -29,7 +30,7 @@ describe('simulateHour (aggregate mode)', () => {
     const events = simulateDay(state);
     expect(state.today.customersArrived).toBeGreaterThan(0);
     expect(state.today.customersBought).toBe(0);
-    expect(state.money).toBe(10_000_000);
+    expect(state.money).toBe(config.startingCapital);
     expect(state.today.satisfactionSum).toBe(0);
     expect(state.today.stockedOut.length).toBeGreaterThan(0);
     expect(events.some((event) => event.type === 'STOCK_OUT')).toBe(true);
@@ -51,7 +52,7 @@ describe('simulateHour (aggregate mode)', () => {
     expect(state.today.customersBought).toBeGreaterThan(0);
     expect(state.today.revenue).toBe(revenue);
     expect(state.today.costOfGoodsSold).toBe(cost);
-    expect(state.money).toBe(10_000_000 + revenue);
+    expect(state.money).toBe(config.startingCapital + revenue);
     expect(state.ledger.every((entry) => entry.kind === 'SALE' && entry.amount > 0)).toBe(true);
   });
 

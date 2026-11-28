@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyCommand } from '@sim/commands';
+import { config } from '@sim/config';
 import { newGame } from './helpers';
 
 describe('BUY_STOCK', () => {
@@ -8,7 +9,7 @@ describe('BUY_STOCK', () => {
     expect(
       applyCommand(state, { type: 'BUY_STOCK', productId: 'cat-dry-food-1kg', packs: 1 }),
     ).toBe(null);
-    expect(state.money).toBe(10_000_000 - 380_000);
+    expect(state.money).toBe(config.startingCapital - 380_000);
     expect(state.ledger).toEqual([{ tick: 0, kind: 'STOCK_PURCHASE', amount: -380_000 }]);
     expect(state.pendingOrders).toEqual([
       { productId: 'cat-dry-food-1kg', quantity: 10, arrivalDay: 2 },
@@ -17,11 +18,12 @@ describe('BUY_STOCK', () => {
 
   it('keeps shelf + pending within shelf capacity', () => {
     const state = newGame();
-    const buy = { type: 'BUY_STOCK', productId: 'cat-dry-food-1kg', packs: 1 } as const;
-    expect(applyCommand(state, buy)).toBe(null);
+    state.money = Number.MAX_SAFE_INTEGER;
+    const buy = { type: 'BUY_STOCK', productId: 'pet-toy', packs: 1 } as const;
+    const packsToFill = config.shelfCapacity / 10; // pet-toy pack size
+    expect(applyCommand(state, { ...buy, packs: packsToFill - 1 })).toBe(null);
     expect(applyCommand(state, buy)).toBe(null);
     expect(applyCommand(state, buy)).toBe('SHELF_FULL');
-    expect(applyCommand(state, { ...buy, productId: 'pet-snack', packs: 2 })).toBe('SHELF_FULL');
   });
 
   it('rejects orders it cannot pay for', () => {

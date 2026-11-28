@@ -1,6 +1,6 @@
 // Tuning numbers (PLAN section 6). Change only together with `pnpm balance`.
 export const config = {
-  startingCapital: 10_000_000,
+  startingCapital: 2_500_000,
   dailyRent: 150_000,
   dailyOperatingCost: 25_000,
   bankruptAfterNegativeDays: 3,
@@ -8,7 +8,7 @@ export const config = {
   openHour: 8,
   closeHour: 20,
 
-  shelfCapacity: 20,
+  shelfCapacity: 50,
   supplierLeadDays: 1,
   maxPriceMultiplier: 10,
 
