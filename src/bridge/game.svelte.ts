@@ -1,6 +1,11 @@
 import type { Command, DayReport, NameRuleViolation, SimEvent, UiSnapshot } from '../sim';
 import { listSaves, readSave, writeSave, type SlotListing } from '../persistence/saves';
-import { createWorldRenderer, type Insets, type WorldRenderer } from '../render/world';
+import {
+  createWorldRenderer,
+  type Insets,
+  type ShelfStock,
+  type WorldRenderer,
+} from '../render/world';
 import {
   SAVE_SLOTS,
   type AgentInfo,
@@ -30,6 +35,14 @@ const MAX_NOTICES = 4;
 
 /** Worker messages and applied UI snapshots, read by the dev overlay (PLAN section 8). */
 export const counters = { workerMessages: 0, uiUpdates: 0 };
+
+function shelfStockOf(snapshot: UiSnapshot): ShelfStock[] {
+  return snapshot.products.map((product) => ({
+    productId: product.productId,
+    units: product.shelf,
+    capacity: snapshot.shelfCapacity,
+  }));
+}
 
 function noticesFrom(events: readonly SimEvent[]): Notice[] {
   const notices: Notice[] = [];
@@ -100,6 +113,7 @@ class GameStore {
         if (this.screen === 'menu' && !this.#starting) return;
         counters.uiUpdates += 1;
         this.snapshot = message.snapshot;
+        this.#renderer?.setShelfStock(shelfStockOf(message.snapshot));
         this.speed = message.speed;
         this.violations = [];
         this.screen = 'game';
@@ -163,6 +177,7 @@ class GameStore {
         this.#renderer = renderer;
         renderer.setInsets(this.#worldInsets);
         if (this.#world) renderer.setWorld(this.#world);
+        if (this.snapshot) renderer.setShelfStock(shelfStockOf(this.snapshot));
         if (this.#lastFrame) renderer.pushFrame(this.#lastFrame);
         renderer.onHover(this.#hover);
       })

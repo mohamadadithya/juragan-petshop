@@ -1,10 +1,12 @@
 import { Graphics, Text, type Renderer, type Texture } from 'pixi.js';
-import type { RenderAgent } from '../sim';
+import type { ProductId, RenderAgent } from '../sim';
 import { INK } from './iso';
 
-// Characters drawn in code (isometric style): feet at the texture's bottom centre.
+// Characters and products drawn in code (isometric style): every texture has its feet or base
+// at the bottom centre.
 
 const SKIN = 0xf1c7a1;
+const CHEEKS = 0xe89a8a;
 const HAIR = 0x3b2f2a;
 const PANTS = 0x4a4f63;
 const SHIRTS = [0x3f8f85, 0xe0874b, 0x6c8ed4, 0xd9677e, 0x8fb35a, 0xa678c8] as const;
@@ -12,22 +14,90 @@ const OWNER_APRON = 0xe8833a;
 const OWNER_SHIRT = 0xfaf4ea;
 const EMOTE_COLORS = { happy: 0x2f8a4b, confused: 0xe0a526, angry: 0xc0412f } as const;
 const EMOTE_GLYPHS = { happy: '♥', confused: '?', angry: '!' } as const;
+const SOFT_OUTLINE = { color: INK, width: 1, alpha: 0.35 };
+const LABEL = 0xfdf8ef;
+const PRODUCT_COLORS: Record<ProductId, number> = {
+  'cat-dry-food-1kg': 0xe0873a,
+  'cat-litter-10l': 0x7fb0cf,
+  'pet-snack': 0xd16b8a,
+  'dog-dry-food-1kg': 0xb07a45,
+  'pet-toy': 0x72b356,
+};
 
 export type VisibleEmote = Exclude<RenderAgent['emote'], 'none'>;
 export type BodyView = 'front' | 'back';
+/** The face follows the emote; no emote is a calm, friendly face. */
+export type Expression = RenderAgent['emote'];
 
-export interface AgentTextures {
-  customers: Record<BodyView, Texture>[];
-  owner: Record<BodyView, Texture>;
-  emote: Record<VisibleEmote, Texture>;
+const EXPRESSIONS: readonly Expression[] = ['none', 'happy', 'confused', 'angry'];
+
+export interface Outfit {
+  front: Record<Expression, Texture>;
+  back: Texture;
 }
 
-/** A small person: shadow, legs, rounded body, head; the back view hides the face. */
+export interface AgentTextures {
+  customers: Outfit[];
+  owner: Outfit;
+  emote: Record<VisibleEmote, Texture>;
+  products: Record<ProductId, Texture>;
+}
+
+/** An arc as its own path: Pixi would otherwise join it to the previous shape's last point. */
+function arcPath(
+  figure: Graphics,
+  centre: { x: number; y: number },
+  radius: number,
+  from: number,
+  to: number,
+): Graphics {
+  return figure
+    .moveTo(centre.x + Math.cos(from) * radius, centre.y + Math.sin(from) * radius)
+    .arc(centre.x, centre.y, radius, from, to);
+}
+
+/** Eyes, mouth and cheeks on a head centred at (0, -33), turned slightly to the right. */
+function drawFace(figure: Graphics, expression: Expression): void {
+  const eyes = [0.6, 4.2] as const;
+  figure.circle(eyes[0], -33.5, 1.1).fill(INK).circle(eyes[1], -33.5, 1.1).fill(INK);
+  if (expression === 'happy') {
+    figure.circle(-1.5, -30.5, 1.4).fill({ color: CHEEKS, alpha: 0.8 });
+    arcPath(figure, { x: 2.4, y: -31.2 }, 2.2, 0.15 * Math.PI, 0.85 * Math.PI).stroke({
+      color: INK,
+      width: 1,
+    });
+    return;
+  }
+  if (expression === 'confused') {
+    figure.circle(2.6, -30, 1.1).stroke({ color: INK, width: 0.9 });
+    figure.moveTo(3, -34.9).lineTo(5.3, -35.5).stroke({ color: INK, width: 0.9 });
+    return;
+  }
+  if (expression === 'angry') {
+    arcPath(figure, { x: 2.4, y: -28.6 }, 2, 1.15 * Math.PI, 1.85 * Math.PI).stroke({
+      color: INK,
+      width: 1,
+    });
+    figure
+      .moveTo(-0.5, -35.4)
+      .lineTo(1.6, -34.6)
+      .moveTo(5.3, -35.4)
+      .lineTo(3.2, -34.6)
+      .stroke({ color: INK, width: 1 });
+    return;
+  }
+  arcPath(figure, { x: 2.4, y: -31 }, 1.6, 0.2 * Math.PI, 0.8 * Math.PI).stroke({
+    color: INK,
+    width: 0.9,
+  });
+}
+
+/** A small person: shadow, legs, rounded body, head; the front view has a face. */
 function person(
   renderer: Renderer,
   resolution: number,
   shirt: number,
-  view: BodyView,
+  view: { side: BodyView; expression: Expression },
   apron?: number,
 ): Texture {
   const figure = new Graphics()
@@ -39,13 +109,17 @@ function person(
     .fill(PANTS)
     .roundRect(-7.5, -27, 15, 18, 6)
     .fill(shirt)
-    .stroke({ color: INK, width: 1, alpha: 0.35 });
+    .stroke(SOFT_OUTLINE);
   if (apron !== undefined) figure.roundRect(-5.5, -22, 11, 13, 3).fill(apron);
-  figure.circle(0, -33, 7).fill(SKIN).stroke({ color: INK, width: 1, alpha: 0.35 });
-  if (view === 'back') {
+  figure.circle(0, -33, 7).fill(SKIN).stroke(SOFT_OUTLINE);
+  if (view.side === 'back') {
     figure.circle(0, -34, 7.2).fill(HAIR);
   } else {
-    figure.arc(0, -34, 7.2, Math.PI, 0).fill(HAIR).circle(3, -32.5, 1.1).fill(INK);
+    // Hairline above the brows (brows sit at y -34.6 to -35.5), so expressions stay readable.
+    arcPath(figure, { x: 0, y: -35.8 }, 7.2, Math.PI, 2 * Math.PI)
+      .closePath()
+      .fill(HAIR);
+    drawFace(figure, view.expression);
   }
   const texture = renderer.generateTexture({ target: figure, resolution });
   figure.destroy();
@@ -68,19 +142,107 @@ function emoteTexture(renderer: Renderer, resolution: number, emote: VisibleEmot
   return texture;
 }
 
-/** All character and emote textures, rendered at `resolution` so they stay sharp when zoomed. */
+/** A small bone shape, used on dog food and snacks. */
+function drawBone(graphics: Graphics, x: number, y: number, color: number): void {
+  graphics
+    .rect(x - 2.4, y - 0.7, 4.8, 1.4)
+    .circle(x - 2.6, y - 0.8, 1)
+    .circle(x - 2.6, y + 0.8, 1)
+    .circle(x + 2.6, y - 0.8, 1)
+    .circle(x + 2.6, y + 0.8, 1)
+    .fill(color);
+}
+
+/** A food bag with a folded top and a round label. */
+function drawBag(graphics: Graphics, color: number): void {
+  graphics
+    .roundRect(-6, -17, 12, 17, 2)
+    .fill(color)
+    .stroke(SOFT_OUTLINE)
+    .rect(-6, -17, 12, 3)
+    .fill({ color: INK, alpha: 0.18 })
+    .circle(0, -8, 3.8)
+    .fill(LABEL);
+}
+
+const PRODUCT_ART: Record<ProductId, (graphics: Graphics) => void> = {
+  'cat-dry-food-1kg': (graphics) => {
+    drawBag(graphics, PRODUCT_COLORS['cat-dry-food-1kg']);
+    graphics
+      .ellipse(-0.6, -8, 2, 1.2)
+      .fill(PRODUCT_COLORS['cat-dry-food-1kg'])
+      .poly([1, -8, 2.8, -9.4, 2.8, -6.6])
+      .fill(PRODUCT_COLORS['cat-dry-food-1kg']);
+  },
+  'cat-litter-10l': (graphics) => {
+    graphics
+      .roundRect(-6.5, -18, 13, 18, 2)
+      .fill(PRODUCT_COLORS['cat-litter-10l'])
+      .stroke(SOFT_OUTLINE)
+      .roundRect(-2.5, -20.5, 5, 3, 1.2)
+      .fill(0x5a8aa8)
+      .rect(-4.5, -12, 9, 5)
+      .fill(LABEL)
+      .circle(-2, -9.5, 0.7)
+      .circle(0, -10.2, 0.7)
+      .circle(2, -9.4, 0.7)
+      .fill(0x9a9a9a);
+  },
+  'pet-snack': (graphics) => {
+    graphics
+      .poly([-5, -14, -3.3, -15.5, -1.7, -14, 0, -15.5, 1.7, -14, 3.3, -15.5, 5, -14, 5, 0, -5, 0])
+      .fill(PRODUCT_COLORS['pet-snack'])
+      .stroke(SOFT_OUTLINE);
+    drawBone(graphics, 0, -7, LABEL);
+  },
+  'dog-dry-food-1kg': (graphics) => {
+    drawBag(graphics, PRODUCT_COLORS['dog-dry-food-1kg']);
+    drawBone(graphics, 0, -8, PRODUCT_COLORS['dog-dry-food-1kg']);
+  },
+  'pet-toy': (graphics) => {
+    graphics
+      .ellipse(0, 0, 5.5, 2)
+      .fill({ color: 0x000000, alpha: 0.15 })
+      .circle(0, -6, 6)
+      .fill(PRODUCT_COLORS['pet-toy'])
+      .stroke(SOFT_OUTLINE);
+    arcPath(graphics, { x: 0, y: -6 }, 6, -0.25 * Math.PI, 0.75 * Math.PI).stroke({
+      color: 0xf2d45c,
+      width: 1.6,
+    });
+  },
+};
+
+function productTexture(renderer: Renderer, resolution: number, productId: ProductId): Texture {
+  const graphics = new Graphics();
+  PRODUCT_ART[productId](graphics);
+  const texture = renderer.generateTexture({ target: graphics, resolution });
+  graphics.destroy();
+  return texture;
+}
+
+/** All textures, rendered at `resolution` so they stay sharp when zoomed in. */
 export function createAgentTextures(renderer: Renderer, resolution: number): AgentTextures {
-  const views = (shirt: number, apron?: number) => ({
-    front: person(renderer, resolution, shirt, 'front', apron),
-    back: person(renderer, resolution, shirt, 'back', apron),
+  const outfit = (shirt: number, apron?: number): Outfit => ({
+    front: Object.fromEntries(
+      EXPRESSIONS.map((expression) => [
+        expression,
+        person(renderer, resolution, shirt, { side: 'front', expression }, apron),
+      ]),
+    ) as Record<Expression, Texture>,
+    back: person(renderer, resolution, shirt, { side: 'back', expression: 'none' }, apron),
   });
+  const productIds = Object.keys(PRODUCT_ART) as ProductId[];
   return {
-    customers: SHIRTS.map((shirt) => views(shirt)),
-    owner: views(OWNER_SHIRT, OWNER_APRON),
+    customers: SHIRTS.map((shirt) => outfit(shirt)),
+    owner: outfit(OWNER_SHIRT, OWNER_APRON),
     emote: {
       happy: emoteTexture(renderer, resolution, 'happy'),
       confused: emoteTexture(renderer, resolution, 'confused'),
       angry: emoteTexture(renderer, resolution, 'angry'),
     },
+    products: Object.fromEntries(
+      productIds.map((productId) => [productId, productTexture(renderer, resolution, productId)]),
+    ) as Record<ProductId, Texture>,
   };
 }
