@@ -54,6 +54,7 @@ export function endDay(state: GameState, events: SimEvent[]): void {
     customersLeftAngry: today.customersLeftAngry,
     stockedOut: today.stockedOut,
     wages: today.wages,
+    groomingArrived: today.groomingArrived,
     groomed: today.groomed,
     groomingLeftAngry: today.groomingLeftAngry,
     reputationChange,

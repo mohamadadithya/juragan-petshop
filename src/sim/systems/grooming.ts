@@ -2,7 +2,7 @@ import { config } from '../config';
 import { services } from '../content/services';
 import { itemAt } from '../core/array';
 import { floatInRange, intInRange, nextFloat, poisson, weightedIndex } from '../core/rng';
-import { TICKS_PER_HOUR } from '../core/time';
+import { dayOf, TICKS_PER_DAY, TICKS_PER_HOUR } from '../core/time';
 import type { GameState, GroomingCustomer, PetKind, SimEvent } from '../core/types';
 import { addSatisfaction, bookSale, buyChance, demandFactor, scoreLeftAngry } from './customers';
 import { employeesOf } from './people';
@@ -22,10 +22,15 @@ export interface GroomingProfile {
 const walkCustomer = (state: GameState, customer: GroomingCustomer) =>
   walk(state.layout, customer, config.customers.walkTilesPerTick);
 
-/** A table no pet or customer has claimed; -1 when all are taken. */
+/** A table no pet or customer has claimed and the aggregate model has not booked; -1 when all
+ *  are taken. */
 function freeTable(state: GameState): number {
+  // shortcut: an aggregate booking blocks its table but not a groomer, so after the tab is shown
+  // again an idle groomer may work another table meanwhile; track groomer bookings if it matters.
   return state.layout.groomingTables.findIndex(
-    (_, table) => !state.groomingCustomers.some((customer) => customer.table === table),
+    (_, table) =>
+      (state.tableFreeAtTick[table] ?? 0) <= state.tick &&
+      !state.groomingCustomers.some((customer) => customer.table === table),
   );
 }
 
@@ -159,20 +164,28 @@ function settleInstantly(
   profile: GroomingProfile,
   events: SimEvent[],
 ): void {
-  const usable = Math.min(groomersOnDuty(state), state.tableFreeAtTick.length);
-  let table = -1;
-  for (let index = 0; index < usable; index++) {
-    if (table < 0 || itemAt(state.tableFreeAtTick, index) < itemAt(state.tableFreeAtTick, table)) {
-      table = index;
-    }
-  }
-  const start = table < 0 ? Infinity : Math.max(state.tick, itemAt(state.tableFreeAtTick, table));
-  if (start - state.tick > profile.patience) {
+  const slot = earliestSlot(state);
+  if (!slot || slot.start - state.tick > profile.patience) {
     countLeftAngry(state, customerId, events);
     return;
   }
-  state.tableFreeAtTick[table] = start + itemAt(services, profile.service).minutes;
+  // Like agents at closing: a grooming that has not started by then does not happen.
+  if (slot.start >= dayOf(state.tick) * TICKS_PER_DAY) return;
+  state.tableFreeAtTick[slot.table] = slot.start + itemAt(services, profile.service).minutes;
   pay(state, customerId, profile.service, events);
+}
+
+/** The earliest tick from now when a table is free and a groomer is too: fewer tables are still
+ *  busy than there are groomers on duty. Null without groomers or tables. */
+function earliestSlot(state: GameState): { start: number; table: number } | null {
+  const groomers = groomersOnDuty(state);
+  const freeAt = state.tableFreeAtTick.map((tick) => Math.max(tick, state.tick));
+  for (const start of [...freeAt].sort((a, b) => a - b)) {
+    const busy = freeAt.filter((tick) => tick > start).length;
+    const table = freeAt.findIndex((tick) => tick <= start);
+    if (busy < groomers && table >= 0) return { start, table };
+  }
+  return null;
 }
 
 /** Grooming customers arriving this tick (Poisson), once grooming is open. Those who find the
@@ -220,28 +233,44 @@ function minutesLeftAt(state: GameState, table: number): number {
   return groomer?.timer ?? 0;
 }
 
-/**
- * Closing time: pets already being groomed are finished and paid for; the others go home with
- * their owner, unscored like shop customers who were not served.
- * Switching to the aggregate model (`closing` false): running groomings are paid and keep their
- * table busy until they end; waiting customers are settled by the aggregate rules.
- */
-export function settleAllGrooming(state: GameState, events: SimEvent[], closing: boolean): void {
+const isLeaving = (customer: GroomingCustomer) =>
+  customer.state === 'LEAVING' || customer.state === 'LEAVING_ANGRY';
+const hasBeenServed = (customer: GroomingCustomer) => customer.groomingStarted || customer.groomed;
+
+/** Closing time: pets already being groomed are finished and paid for; the others go home with
+ *  their owner, unscored like shop customers who were not served. */
+export function settleGroomingAtClosing(state: GameState, events: SimEvent[]): void {
   for (const customer of state.groomingCustomers) {
-    if (customer.state === 'LEAVING' || customer.state === 'LEAVING_ANGRY') continue;
-    if (customer.groomingStarted || customer.groomed) {
+    if (!isLeaving(customer) && hasBeenServed(customer)) {
       pay(state, customer.id, customer.service, events);
-      if (!closing && customer.table >= 0) {
-        const busyUntil = state.tick + minutesLeftAt(state, customer.table);
-        const freeAt = itemAt(state.tableFreeAtTick, customer.table);
-        state.tableFreeAtTick[customer.table] = Math.max(freeAt, busyUntil);
-      }
-      continue;
     }
-    if (closing) continue;
+  }
+  state.groomingCustomers = [];
+}
+
+/**
+ * Switching to the aggregate model: groomings already running finish as agents (their groomer
+ * keeps working, and the owner pays at the table), and their tables count as busy until then.
+ * Customers still waiting are settled by the aggregate rules.
+ */
+export function settleWaitingGrooming(state: GameState, events: SimEvent[]): void {
+  const waiting = state.groomingCustomers.filter(
+    (customer) => !isLeaving(customer) && !hasBeenServed(customer),
+  );
+  state.groomingCustomers = state.groomingCustomers.filter(
+    (customer) => !waiting.includes(customer),
+  );
+  for (const customer of state.groomingCustomers) {
+    if (!customer.groomingStarted || customer.groomed) continue;
+    const busyUntil = state.tick + minutesLeftAt(state, customer.table);
+    state.tableFreeAtTick[customer.table] = Math.max(
+      itemAt(state.tableFreeAtTick, customer.table),
+      busyUntil,
+    );
+  }
+  for (const customer of waiting) {
     const waited = customer.waitingSinceTick < 0 ? 0 : state.tick - customer.waitingSinceTick;
     const patience = Math.max(0, customer.patience - waited);
     settleInstantly(state, customer.id, { ...customer, patience }, events);
   }
-  state.groomingCustomers = [];
 }

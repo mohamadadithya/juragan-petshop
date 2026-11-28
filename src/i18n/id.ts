@@ -217,8 +217,8 @@ export const id = {
     netProfit: 'Laba bersih',
     customers: (arrived: number, bought: number, leftAngry: number) =>
       `${arrived} pembeli datang, ${bought} membeli, ${leftAngry} pergi kesal`,
-    grooming: (groomed: number, leftAngry: number) =>
-      `Grooming: ${groomed} hewan selesai, ${leftAngry} pelanggan pulang kesal`,
+    grooming: (arrived: number, groomed: number, leftAngry: number) =>
+      `Grooming: ${arrived} pelanggan datang, ${groomed} hewan selesai, ${leftAngry} pulang kesal`,
     stockedOut: 'Sempat habis',
     nothingStockedOut: 'Tidak ada',
     reputation: 'Reputasi',
@@ -259,6 +259,7 @@ export const id = {
     INVALID_NAME: 'Nama harus 2–24 karakter',
     NAME_TAKEN: 'Nama itu sudah dipakai',
     NO_FREE_REGISTER: 'Semua meja kasir sudah ada kasirnya',
+    NO_FREE_TABLE: 'Semua meja grooming sudah ada groomernya',
     PRODUCT_LOCKED: 'Produk ini terbuka di tahap berikutnya',
     MAX_STAGE: 'Semua tahap sudah terbuka',
     REQUIREMENTS_NOT_MET: 'Syarat renovasi belum terpenuhi',

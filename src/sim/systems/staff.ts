@@ -201,7 +201,7 @@ function startGrooming(state: GameState, employee: Employee, table: number): voi
 /** The groomer left the table unfinished: the owner waits for the next one, with fresh patience. */
 function stopGrooming(state: GameState, table: number): void {
   const customer = petWaitingAt(state, table);
-  if (!customer) return;
+  if (!customer?.groomingStarted) return;
   customer.groomingStarted = false;
   customer.waitingSinceTick = state.tick;
 }
@@ -325,6 +325,12 @@ export function resetStaffForNight(state: GameState): void {
 }
 
 /** Register desks a hired cashier can take: one per register, minus the owner's. */
+/** One groomer per grooming table: an extra one would never get work. */
+function freeGroomingTables(state: GameState): number {
+  const groomers = employeesOf(state).filter((employee) => employee.role === 'groomer').length;
+  return Math.max(0, state.layout.groomingTables.length - groomers);
+}
+
 export function freeCashierDesks(state: GameState): number {
   const cashiers = employeesOf(state).filter((employee) => employee.role === 'cashier').length;
   return Math.max(0, state.layout.registers.length - 1 - cashiers);
@@ -334,6 +340,7 @@ export function freeCashierDesks(state: GameState): number {
 export function hireRejection(state: GameState, candidate: Candidate): RejectionReason | null {
   if (employeesOf(state).length >= config.staff.maxStaff) return 'STAFF_FULL';
   if (candidate.role === 'cashier' && freeCashierDesks(state) === 0) return 'NO_FREE_REGISTER';
+  if (candidate.role === 'groomer' && freeGroomingTables(state) === 0) return 'NO_FREE_TABLE';
   return null;
 }
 

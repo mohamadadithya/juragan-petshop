@@ -54,8 +54,10 @@
       report.customersLeftAngry,
     )}
   </p>
-  {#if report.groomed + report.groomingLeftAngry > 0}
-    <p class="muted">{id.report.grooming(report.groomed, report.groomingLeftAngry)}</p>
+  {#if report.groomingArrived > 0}
+    <p class="muted">
+      {id.report.grooming(report.groomingArrived, report.groomed, report.groomingLeftAngry)}
+    </p>
   {/if}
   <p class="muted">{id.report.nightHint}</p>
 

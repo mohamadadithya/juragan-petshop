@@ -6,7 +6,7 @@ import { dayOf, isClosed } from './core/time';
 import type { CustomerMode, GameState, ProductStock, SimEvent } from './core/types';
 import { services } from './content/services';
 import { settleAllAgents } from './systems/agents';
-import { settleAllGrooming } from './systems/grooming';
+import { settleWaitingGrooming } from './systems/grooming';
 import { packCost, packsThatFit } from './systems/inventory';
 import { renamePerson } from './systems/people';
 import { buyUpgrade, isProductUnlocked, isStageOpen, placeFurniture } from './systems/progression';
@@ -44,6 +44,7 @@ export type RejectionReason =
   | 'INVALID_NAME'
   | 'NAME_TAKEN'
   | 'NO_FREE_REGISTER'
+  | 'NO_FREE_TABLE'
   | 'PRODUCT_LOCKED'
   | 'MAX_STAGE'
   | 'REQUIREMENTS_NOT_MET'
@@ -116,7 +117,7 @@ function setCustomerMode(
   if (!CUSTOMER_MODES.includes(mode)) return 'INVALID_MODE';
   if (mode === 'aggregate' && state.customerMode === 'agents') {
     settleAllAgents(state, events);
-    settleAllGrooming(state, events, false);
+    settleWaitingGrooming(state, events);
   }
   state.customerMode = mode;
   return null;

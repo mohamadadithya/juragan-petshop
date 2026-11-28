@@ -131,6 +131,7 @@ export interface DayReport {
   customersLeftAngry: number;
   stockedOut: ProductId[];
   wages: WagePayment[];
+  groomingArrived: number;
   groomed: number;
   groomingLeftAngry: number;
   reputationChange: number;

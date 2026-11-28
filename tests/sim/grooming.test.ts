@@ -4,7 +4,11 @@ import { config } from '@/sim/config';
 import { services } from '@/sim/content/services';
 import { stages } from '@/sim/content/stages';
 import { TICKS_PER_DAY } from '@/sim/core/time';
-import { spawnGroomingCustomer, updateGrooming } from '@/sim/systems/grooming';
+import {
+  simulateGroomingArrivals,
+  spawnGroomingCustomer,
+  updateGrooming,
+} from '@/sim/systems/grooming';
 import { employeesOf } from '@/sim/systems/people';
 import { updateStaff } from '@/sim/systems/staff';
 import { isFullyConnected, isWalkable, tileIndex } from '@/sim/world/layout';
@@ -102,6 +106,16 @@ describe('grooming stage', () => {
       config.staff.candidatesPerRole,
     );
     hireGroomer(state);
+  });
+
+  it('refuses a groomer when every table already has one', () => {
+    const state = newGame();
+    openUpTo(state, 'grooming');
+    state.layout.groomingTables.forEach(() => hireGroomer(state));
+    const candidate = state.candidates.find((item) => item.role === 'groomer');
+    expect(
+      applyCommands(state, [{ type: 'HIRE_STAFF', candidateId: candidate?.id ?? '' }]),
+    ).toContainEqual(expect.objectContaining({ reason: 'NO_FREE_TABLE' }));
   });
 
   it('lists the services with their prices for the UI only once grooming is open', () => {
@@ -221,21 +235,67 @@ describe('grooming visits', () => {
     expect(state.today.groomingLeftAngry).toBe(1);
   });
 
-  it('settles grooming customers by the aggregate rules when the tab is hidden', () => {
+  it('lets running groomings finish as agents when the tab is hidden', () => {
     const state = groomingDay();
-    hireGroomer(state);
+    const groomer = hireGroomer(state);
     const busy = spawnGroomingCustomer(state, { service: 1, pet: 'dog', patience: 120 });
     while (!busy.groomingStarted) tickGrooming(state);
     const waiting = spawnGroomingCustomer(state, { service: 0, pet: 'cat', patience: 120 });
-    const arrived = state.today.groomingArrived;
+    const haircutEnds = state.tick + groomer.timer;
     const events = applyCommands(state, [{ type: 'SET_CUSTOMER_MODE', mode: 'aggregate' }]);
-    expect(state.groomingCustomers).toEqual([]);
-    expect(state.today.groomingArrived).toBe(arrived);
-    // Both paid: the running haircut now, the waiting bath after it in the aggregate queue.
-    expect(
-      events.filter((event) => event.type === 'SALE').map((event) => event.customerId),
-    ).toEqual([busy.id, waiting.id]);
-    expect(Math.max(...state.tableFreeAtTick)).toBeGreaterThan(state.tick + services[0].minutes);
+    // The waiting bath is settled at once, booked after the running haircut (one groomer).
+    expect(events).toContainEqual(
+      expect.objectContaining({ type: 'SALE', customerId: waiting.id }),
+    );
+    expect(state.groomingCustomers).toEqual([busy]);
+    expect(Math.max(...state.tableFreeAtTick)).toBe(haircutEnds + services[0].minutes);
+    // The haircut finishes and is paid once, at the table.
+    const later = runVisit(state);
+    expect(later.filter((event) => event.type === 'SALE')).toEqual([
+      expect.objectContaining({ customerId: busy.id }),
+    ]);
+  });
+
+  it('keeps tables booked in the aggregate model busy when the tab is shown again', () => {
+    const state = groomingDay();
+    hireGroomer(state);
+    hireGroomer(state);
+    state.tableFreeAtTick = [state.tick + 30, state.tick + 30];
+    const customer = spawnGroomingCustomer(state, { service: 0, pet: 'cat', patience: 120 });
+    expect(customer.table).toBe(-1);
+    for (let tick = 0; tick < 31; tick++) tickGrooming(state);
+    expect(customer.table).toBeGreaterThanOrEqual(0);
+  });
+
+  it('serves nobody in the aggregate model who could only start after closing', () => {
+    const state = groomingDay();
+    hireGroomer(state);
+    state.customerMode = 'aggregate';
+    state.reputation = 100;
+    const closing = TICKS_PER_DAY;
+    const before = { ...state.today };
+    // The last 20 minutes, many times over, with every table busy until after closing.
+    for (let round = 0; round < 400; round++) {
+      state.tableFreeAtTick = state.tableFreeAtTick.map(() => closing + 5);
+      state.tick = closing - 20 + (round % 19);
+      simulateGroomingArrivals(state, []);
+    }
+    expect(state.today.groomingArrived).toBeGreaterThan(before.groomingArrived);
+    expect(state.today.groomed).toBe(before.groomed);
+  });
+
+  it('only resets patience when a groomer stops a grooming that had started', () => {
+    const state = groomingDay();
+    const customer = spawnGroomingCustomer(state, { service: 0, pet: 'cat', patience: 60 });
+    while (!customer.petOnTable) tickGrooming(state);
+    const since = customer.waitingSinceTick;
+    // Hired now, the groomer still has to walk to the table when the job is handed out.
+    const groomer = hireGroomer(state);
+    tickGrooming(state);
+    expect(groomer.state).toBe('MOVING');
+    applyCommands(state, [{ type: 'FIRE_STAFF', personId: groomer.id }]);
+    expect(customer.groomingStarted).toBe(false);
+    expect(customer.waitingSinceTick).toBe(since);
   });
 
   it('resolves grooming visits instantly in the aggregate model, limited by groomers', () => {

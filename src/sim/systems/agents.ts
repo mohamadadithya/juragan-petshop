@@ -19,7 +19,7 @@ import type {
 } from '../core/types';
 import { shelfAccess, tileX, tileY } from '../world/layout';
 import { addSatisfaction, checkout, judgeItem, leaveAngry, settleInstantly } from './customers';
-import { settleAllGrooming } from './grooming';
+import { settleGroomingAtClosing } from './grooming';
 import { employeesOf } from './people';
 import { isRegisterManned } from './staff';
 import { findPath } from '../world/pathfinding';
@@ -246,7 +246,7 @@ export function updateCustomers(state: GameState, events: SimEvent[]): void {
  * shortcut: closing ignores cashier capacity; add a "last call" if late crowds become a problem.
  */
 export function closeShop(state: GameState, events: SimEvent[]): void {
-  settleAllGrooming(state, events, true);
+  settleGroomingAtClosing(state, events);
   for (const customer of state.customers) {
     if (LEAVING_STATES.has(customer.state)) continue;
     const visited = customer.wishCount - customer.wishlist.length;

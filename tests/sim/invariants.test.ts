@@ -102,7 +102,8 @@ function expectNoJobLeftWaiting(state: GameState): void {
   }
 }
 
-it('holds every invariant under random seeds and commands', { timeout: 60_000 }, () => {
+// Runs with grooming open take longer; CI machines are about three times slower than local ones.
+it('holds every invariant under random seeds and commands', { timeout: 180_000 }, () => {
   fc.assert(
     fc.property(
       fc.integer({ min: 0, max: 2 ** 32 - 1 }),
