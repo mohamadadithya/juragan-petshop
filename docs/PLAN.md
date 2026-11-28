@@ -84,7 +84,7 @@ Panah di tengah adalah satu-satunya jalur data antar thread, dan frekuensinya di
 **Waktu dan tick**
 
 - Fixed timestep: 1 tick = 1 menit waktu game.
-- Kecepatan 1x = 10 tick per detik nyata, jadi 1 jam game = 6 detik dan satu hari buka (08.00–20.00, 720 tick) = 72 detik.
+- Kecepatan 1x = 4 tick per detik nyata, jadi 1 jam game = 15 detik dan satu hari buka (08.00–20.00, 720 tick) = 3 menit (45 detik di 4x). Diturunkan dari 10 tick per detik setelah Fase 3: pembeli berjalan 5 tile per detik nyata dan terasa terlalu cepat; kini 2 tile per detik.
 - Pilihan kecepatan: pause, 1x, 2x, 4x.
 - Loop di worker memakai akumulator waktu (selisih waktu nyata dikonversi ke jumlah tick), bukan satu tick per callback timer, supaya tidak drift. Jam nyata hanya dibaca di `src/worker`, tidak pernah di `src/sim`.
 
@@ -117,7 +117,7 @@ Panah di tengah adalah satu-satunya jalur data antar thread, dan frekuensinya di
 
 **Render dan interpolasi**
 
-- Renderer menyimpan dua `RENDER_FRAME` terakhir dan menggambar posisi `lerp(prev, next, alpha)`, dengan alpha = waktu sejak frame terakhir dibagi interval frame.
+- Renderer memutar ulang `RENDER_FRAME` menurut nomor tick-nya, sekitar 1 tick di belakang frame terbaru, dengan jam putar yang mengikuti laju tick yang teramati, lalu menggambar posisi `lerp(prev, next, alpha)`. Waktu tiba frame tidak dipakai, karena frame tiba tidak rata (timer worker 16 ms) sehingga gerak tersendat.
 - Komponen Svelte hanya membaca `UI_SNAPSHOT`; tidak ada komponen Svelte yang diperbarui per frame.
 - Saat tab tersembunyi, `requestAnimationFrame` berhenti dengan sendirinya dan worker beralih ke mode agregat (bagian 7).
 

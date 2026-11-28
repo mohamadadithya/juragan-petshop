@@ -1,8 +1,9 @@
-import { Container, Graphics, Sprite, type Texture } from 'pixi.js';
+import { Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
+import { id } from '../i18n/id';
 import type { ProductId, TileKind } from '../sim';
 import type { WorldView } from '../worker/protocol';
 import { drawBlock } from './blocks';
-import { depthOf, diamond, isFrontWall, mix, project, shades, tileBox } from './iso';
+import { depthOf, diamond, INK, isFrontWall, mix, project, shades, tileBox } from './iso';
 
 // The static world in isometric style: a flat ground layer and standing objects
 // (walls, shelves, counter) that are depth-sorted together with the people.
@@ -45,6 +46,8 @@ const SHELF_SLOTS = [0, 1].flatMap((layer) =>
   [0.62, 0.3].flatMap((row) => [0.22, 0.5, 0.78].map((column) => ({ layer, row, column }))),
 );
 export const GOODS_SLOTS = SHELF_SLOTS.length;
+const SIGN = { width: 60, height: 24, radius: 4, fill: 0xfffaf0, lift: 6 };
+const EMPTY_STOCK_COLOR = 0xc0392b;
 
 export interface Scenery {
   /** Everything that stands up, for the depth-sorted layer. */
@@ -54,6 +57,50 @@ export interface Scenery {
   occluders: (Graphics | Sprite)[];
   /** Item sprites per shelf, in fill order; the renderer shows as many as the stock allows. */
   goods: Map<ProductId, Sprite[]>;
+  /** The stock line on each shelf's sign, updated from the UI snapshot. */
+  stockLabels: Map<ProductId, Text>;
+}
+
+/** Shows `units/capacity` on a shelf sign, in red when the shelf is empty. */
+export function setStockLabel(label: Text, units: number, capacity: number): void {
+  const text = id.world.shelfStock(units, capacity);
+  if (label.text === text) return;
+  label.text = text;
+  label.style.fill = units === 0 ? EMPTY_STOCK_COLOR : INK;
+}
+
+/** A small sign with the product name and stock, hung on the shelf's front corner. */
+function shelfSign(
+  x: number,
+  y: number,
+  productId: ProductId,
+  resolution: number,
+): { sign: Container; stock: Text } {
+  const corner = project(x + 1, y + 1);
+  const sign = new Container();
+  sign.position.set(corner.x, corner.y - SIGN.lift);
+  // Above the packs on the shelf; people standing in front still cover it.
+  sign.zIndex = 100;
+  const board = new Graphics()
+    .roundRect(-SIGN.width / 2, -SIGN.height / 2, SIGN.width, SIGN.height, SIGN.radius)
+    .fill(SIGN.fill)
+    .stroke({ color: INK, width: 1, alpha: 0.5 });
+  const name = new Text({
+    text: id.world.shelfNames[productId],
+    style: { fontSize: 8, fontWeight: '600', fill: INK },
+    resolution,
+  });
+  name.anchor.set(0.5, 1);
+  name.y = 1;
+  const stock = new Text({
+    text: '',
+    style: { fontSize: 9, fontWeight: '700', fill: INK },
+    resolution,
+  });
+  stock.anchor.set(0.5, 0);
+  stock.y = 1;
+  sign.addChild(board, name, stock);
+  return { sign, stock };
 }
 
 /** A low gondola with slots for the product's packs; all packs start hidden. */
@@ -84,8 +131,12 @@ function shelf(
 }
 
 /** Standing objects, each with its depth so people can walk in front of and behind them. */
-export function createScenery(world: WorldView, products: Record<ProductId, Texture>): Scenery {
-  const scenery: Scenery = { objects: [], occluders: [], goods: new Map() };
+export function createScenery(
+  world: WorldView,
+  products: Record<ProductId, Texture>,
+  textResolution: number,
+): Scenery {
+  const scenery: Scenery = { objects: [], occluders: [], goods: new Map(), stockLabels: new Map() };
   const place = (object: Container, x: number, y: number) => {
     object.zIndex = depthOf(x + 0.5, y + 0.5);
     scenery.objects.push(object);
@@ -107,9 +158,12 @@ export function createScenery(world: WorldView, products: Record<ProductId, Text
     const x = xOf(world, tile);
     const y = yOf(world, tile);
     const { body, goods, root } = shelf(x, y, products[productId]);
+    const { sign, stock } = shelfSign(x, y, productId, textResolution);
+    root.addChild(sign);
     place(root, x, y);
     scenery.occluders.push(body, ...goods);
     scenery.goods.set(productId, goods);
+    scenery.stockLabels.set(productId, stock);
   }
   return scenery;
 }

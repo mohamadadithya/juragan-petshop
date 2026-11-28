@@ -2,12 +2,13 @@ import { Application, Container, Sprite, type FederatedPointerEvent, type Graphi
 import type { ProductId, RenderAgent } from '../sim';
 import { decodeRenderFrame, type WorldView } from '../worker/protocol';
 import { clampAxis, depthOf, goodsShown, ISO_TILE, project, tileCentre } from './iso';
-import { createScenery, drawGround, GOODS_SLOTS, type Scenery } from './scenery';
+import { createPlayback } from './playback';
+import { createScenery, drawGround, GOODS_SLOTS, setStockLabel, type Scenery } from './scenery';
 import { createAgentTextures, type AgentTextures, type BodyView } from './textures';
 
 // The world on a canvas in isometric view (PLAN section 7): a cached ground layer, and one
 // depth-sorted layer where walls, shelves and people overlap correctly. Agent sprites are
-// pooled; positions are interpolated between the two latest RENDER_FRAMEs.
+// pooled; positions are interpolated between RENDER_FRAMEs played back by tick (playback.ts).
 
 const BACKGROUND = 0xeef3e6;
 const MAX_RESOLUTION = 2;
@@ -20,12 +21,7 @@ const HOVER_RADIUS = 16;
 /** Hover targets the body, which stands above the feet the sprite is anchored on. */
 const BODY_CENTRE_OFFSET = 20;
 const EMOTE_HEIGHT = 48;
-const WALKING_STATES: ReadonlySet<RenderAgent['state']> = new Set([
-  'ENTERING',
-  'LEAVING',
-  'LEAVING_EMPTY_HANDED',
-  'LEAVING_ANGRY',
-]);
+const STEP_HEIGHT = 2;
 
 // Moving +x on the grid goes down-right on screen (towards the viewer), +y goes down-left.
 const FACING_VIEW: Record<RenderAgent['facing'], { view: BodyView; mirrored: boolean }> = {
@@ -36,7 +32,7 @@ const FACING_VIEW: Record<RenderAgent['facing'], { view: BodyView; mirrored: boo
 };
 
 interface Frame {
-  receivedAt: number;
+  tick: number;
   agents: Map<number, RenderAgent>;
 }
 
@@ -126,19 +122,18 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
   app.stage.hitArea = app.screen;
 
   // Sharp up to the closest zoom on the densest screen we render for.
-  const textures: AgentTextures = createAgentTextures(
-    app.renderer,
-    MAX_RESOLUTION * ZOOM_LIMITS.max,
-  );
+  const sharpResolution = MAX_RESOLUTION * ZOOM_LIMITS.max;
+  const textures: AgentTextures = createAgentTextures(app.renderer, sharpResolution);
   // PLAN section 7: one sprite pair per agent in the shop; pairs of agents who left are
   // hidden and reused, so the scene never grows with the number of customers ever seen.
   const sprites = new Map<number, AgentSprite>();
   const freeSprites: AgentSprite[] = [];
-  let scenery: Scenery = { objects: [], occluders: [], goods: new Map() };
+  let scenery: Scenery = { objects: [], occluders: [], goods: new Map(), stockLabels: new Map() };
   let shelfStock: readonly ShelfStock[] = [];
   let world: WorldView | null = null;
-  let previous: Frame | null = null;
-  let latest: Frame | null = null;
+  const playback = createPlayback<Frame>();
+  /** The frame drawn last, for hover. */
+  let shown: Frame | null = null;
   let hoverListener: HoverListener = () => {};
   let hoveredId: number | null = null;
   let dragFrom: { x: number; y: number; pressX: number; pressY: number } | null = null;
@@ -227,27 +222,33 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
 
   function showShelfStock(): void {
     for (const { productId, units, capacity } of shelfStock) {
-      const shown = goodsShown(units, capacity, GOODS_SLOTS);
-      scenery.goods.get(productId)?.forEach((pack, index) => (pack.visible = index < shown));
+      const packsShown = goodsShown(units, capacity, GOODS_SLOTS);
+      scenery.goods.get(productId)?.forEach((pack, index) => (pack.visible = index < packsShown));
+      const label = scenery.stockLabels.get(productId);
+      if (label) setStockLabel(label, units, capacity);
     }
   }
 
   function draw(): void {
-    if (!latest) return;
-    const interval = previous ? latest.receivedAt - previous.receivedAt : 1;
-    const alpha = Math.min(1, Math.max(0, (performance.now() - latest.receivedAt) / interval));
+    const sample = playback.sample(performance.now());
+    if (!sample) return;
+    const { from: before, to: after, alpha } = sample;
+    shown = after;
+    // The hovered customer walked out of the shop: drop the tooltip.
+    if (hoveredId !== null && !after.agents.has(hoveredId)) clearHover();
     const time = performance.now() / 1000;
 
-    releaseSprites(latest.agents);
-    for (const agent of latest.agents.values()) {
+    releaseSprites(after.agents);
+    for (const agent of after.agents.values()) {
       const { body, emote } = spriteFor(agent.id);
-      const from = previous?.agents.get(agent.id) ?? agent;
+      const from = before.agents.get(agent.id) ?? agent;
       const spread = agent.kind === 'owner' ? 0 : spreadOffset(agent.id);
       const gridX = lerp(from.x, agent.x, alpha) + spread;
       const gridY = lerp(from.y, agent.y, alpha) - spread;
       const { x, y } = tileCentre(gridX, gridY);
-      const walking = WALKING_STATES.has(agent.state);
-      const bob = walking ? Math.abs(Math.sin(time * 12 + agent.id)) * 2 : 0;
+      const walking = from.x !== agent.x || from.y !== agent.y;
+      // One step per half tile walked, so the feet keep pace with the distance covered.
+      const bob = walking ? Math.abs(Math.sin((gridX + gridY) * Math.PI * 2)) * STEP_HEIGHT : 0;
       const breathe = agent.state === 'WORKING' ? 1 + Math.sin(time * 10) * 0.03 : 1;
       const { mirrored } = FACING_VIEW[agent.facing];
 
@@ -281,7 +282,7 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
 
   /** The front-most person under the cursor who is not hidden behind furniture. */
   function agentAt(screenX: number, screenY: number): number | null {
-    if (!latest) return null;
+    if (!shown) return null;
     const local = camera.toLocal({ x: screenX, y: screenY });
     let front: { id: number; depth: number } | null = null;
     for (const [id, sprite] of sprites) {
@@ -355,7 +356,7 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
       for (const child of groundLayer.removeChildren()) child.destroy();
       groundLayer.addChild(drawGround(next));
       for (const object of scenery.objects) object.destroy({ children: true });
-      scenery = createScenery(next, textures.products);
+      scenery = createScenery(next, textures.products, sharpResolution);
       sortedLayer.addChild(...scenery.objects);
       showShelfStock();
       fitCamera();
@@ -369,14 +370,11 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
       showShelfStock();
     },
     pushFrame(buffer) {
-      const { agents } = decodeRenderFrame(buffer);
-      previous = latest;
-      latest = {
-        receivedAt: performance.now(),
-        agents: new Map(agents.map((agent) => [agent.id, agent])),
-      };
-      // The hovered customer walked out of the shop: drop the tooltip.
-      if (hoveredId !== null && !latest.agents.has(hoveredId)) clearHover();
+      const { tick, agents } = decodeRenderFrame(buffer);
+      playback.push(
+        { tick, agents: new Map(agents.map((agent) => [agent.id, agent])) },
+        performance.now(),
+      );
     },
     onHover(listener) {
       hoverListener = listener;

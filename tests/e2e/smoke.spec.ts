@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 // PLAN Phase 2 DoD: start a game, buy stock, run 1 day at 4x, the daily report appears.
 test('plays the first day and shows the daily report', async ({ page }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(120_000);
   await page.goto('./');
 
   await page.getByLabel('Nama pemilik').fill('Budi');
@@ -23,7 +23,8 @@ test('plays the first day and shows the daily report', async ({ page }) => {
   await expect(catFood).toContainText(/Rak \d+\/50/);
   await page.getByRole('button', { name: '4x' }).click();
   const report = page.getByTestId('day-report');
-  await expect(report).toBeVisible({ timeout: 30_000 });
+  // One open day at 4x takes 45 s of real time (PLAN section 4).
+  await expect(report).toBeVisible({ timeout: 60_000 });
   await expect(report).toContainText('Laporan hari 1');
 
   await report.getByRole('button', { name: 'Buka toko hari 2' }).click();
@@ -155,14 +156,14 @@ test('shows the owner name when hovering the owner in the world', async ({ page 
 test('loading the end-of-day autosave shows the closed shop with a way to open it', async ({
   page,
 }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(120_000);
   await page.goto('./');
   await page.getByLabel('Nama pemilik').fill('Budi');
   await page.getByLabel('Nama toko').fill('Toko Malam');
   await page.getByRole('button', { name: 'Buka toko' }).click();
   await page.getByTestId('closed-shop').getByRole('button', { name: 'Buka toko hari 1' }).click();
   await page.getByRole('button', { name: '4x' }).click();
-  await expect(page.getByTestId('day-report')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('day-report')).toBeVisible({ timeout: 60_000 });
 
   await page.getByRole('button', { name: 'Menu' }).click();
   const autosave = page.getByRole('listitem').filter({ hasText: 'Simpan otomatis' });

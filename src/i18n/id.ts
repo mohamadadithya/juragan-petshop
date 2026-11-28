@@ -140,6 +140,15 @@ export const id = {
   world: {
     label: 'Dunia toko: pembeli dan pemilik bergerak di kios',
     owner: 'Pemilik',
+    /** Short product names on the signs in front of the shelves. */
+    shelfNames: {
+      'cat-dry-food-1kg': 'Pakan kucing',
+      'cat-litter-10l': 'Pasir kucing',
+      'pet-snack': 'Snack hewan',
+      'dog-dry-food-1kg': 'Pakan anjing',
+      'pet-toy': 'Mainan',
+    } satisfies Record<ProductId, string>,
+    shelfStock: (units: number, capacity: number) => `${units}/${capacity}`,
     items: (count: number) => `${count} barang di keranjang`,
     states: {
       IDLE: 'Menunggu pembeli',

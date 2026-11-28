@@ -193,3 +193,12 @@ Arahkan kursor ke seseorang untuk melihat nama dan apa yang sedang ia lakukan.
   - **Aturan "toko tutup" diduplikasi di bridge.** Kini snapshot membawa `phase` (`preparing`, `open`, `night`) yang dihitung sim.
   - **Bug lama:** save malam yang dimuat tampil seolah toko buka, tanpa cara membukanya. Kini muncul kartu "Toko tutup" dengan tombol "Buka toko hari N"; ada test e2e-nya.
   - **Test pengiriman** kini memeriksa isi rak.
+
+## Langkah lebih tenang dan papan nama rak (2026-11-28, sebelum Fase 4)
+
+- **Jam 1x diperlambat:** dari 10 menjadi 4 tick per detik nyata (PLAN §4 diperbarui, disetujui). Pembeli kini berjalan 2 tile per detik, bukan 5. Satu hari buka = 3 menit di 1x, 45 detik di 4x. Aturan game dan angka balancing tidak berubah, karena waktu game tetap dihitung dalam tick.
+- **Gerak tidak lagi tersendat:** frame dari worker tiba tidak rata (timer 16 ms, jarak 96–112 ms). Renderer dulu menginterpolasi menurut waktu tiba, jadi pembeli kadang sampai lebih dulu lalu diam sesaat.
+  - Kini `render/playback.ts` memutar frame menurut nomor tick, sekitar 1 tick di belakang frame terbaru. Jam putarnya mengikuti laju tick yang teramati dan tidak pernah mundur. Modul ini murni dan punya test.
+  - Ayunan langkah mengikuti jarak yang ditempuh, bukan jam dinding. Pembeli yang berdiri diam tidak lagi "berjalan di tempat", dan pembeli yang bergeser di antrean ikut melangkah.
+- **Papan nama di depan setiap rak:** nama pendek produk dan stok rak (`32/50`), merah saat rak kosong. Teks diambil dari `i18n/id.ts` dan diperbarui dari snapshot UI, jadi protokol worker tidak berubah.
+- **Test:** worker dan e2e kini memakai durasi hari yang baru (test e2e satu hari di 4x kini butuh ±45 detik).
