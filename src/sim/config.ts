@@ -37,7 +37,7 @@ export const config = {
   staff: {
     maxStaff: 10,
     candidatesPerRole: 3,
-    dailyWage: { cashier: 80_000, stocker: 70_000 },
+    dailyWage: { cashier: 80_000, stocker: 70_000, groomer: 100_000 },
     walkTilesPerTick: { min: 1, max: 1.5 },
     /** The fastest candidates ask up to this share more than the base wage. */
     maxSpeedPremium: 0.3,
@@ -46,9 +46,18 @@ export const config = {
     pickMinutes: 1,
     stockMinutes: 1,
     restockBelowShare: 0.3,
-    jobPriority: { SERVE_CHECKOUT: 2, RESTOCK: 1 },
+    jobPriority: { SERVE_CHECKOUT: 2, GROOM: 2, RESTOCK: 1 },
     /** Priority added per minute a job waits, so no job is left behind. */
     agingPerTick: 0.05,
+  },
+
+  // Grooming customers (PLAN section 6, Phase 5): about one an hour at an average moment.
+  grooming: {
+    baseRatePerHour: 1,
+    /** Minutes they wait for a groomer to start before leaving angry. */
+    patienceMinutes: { min: 45, max: 75 },
+    /** Share of grooming customers who bring a cat (the others bring a dog). */
+    catShare: 0.5,
   },
 
   // Per wished item; a customer who leaves angry scores 0.

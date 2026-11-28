@@ -107,7 +107,10 @@ describe('BUY_UPGRADE', () => {
       applyCommands(state, [{ type: 'BUY_STOCK', productId: 'wet-cat-food', packs: 1 }]),
     ).toEqual([]);
     expect(createUiSnapshot(state).products).toHaveLength(products.length);
-    expect(reasonOf(state, { type: 'BUY_UPGRADE' })).toMatchObject({ reason: 'MAX_STAGE' });
+    // The next stage (grooming) has its own, much higher requirements.
+    expect(reasonOf(state, { type: 'BUY_UPGRADE' })).toMatchObject({
+      reason: 'REQUIREMENTS_NOT_MET',
+    });
   });
 
   it('puts staff on walkable tiles of the new map', () => {

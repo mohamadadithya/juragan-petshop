@@ -4,10 +4,12 @@ import { itemAt } from './core/array';
 import { record } from './core/ledger';
 import { dayOf, isClosed } from './core/time';
 import type { CustomerMode, GameState, ProductStock, SimEvent } from './core/types';
+import { services } from './content/services';
 import { settleAllAgents } from './systems/agents';
+import { settleWaitingGrooming } from './systems/grooming';
 import { packCost, packsThatFit } from './systems/inventory';
 import { renamePerson } from './systems/people';
-import { buyUpgrade, isProductUnlocked, placeFurniture } from './systems/progression';
+import { buyUpgrade, isProductUnlocked, isStageOpen, placeFurniture } from './systems/progression';
 import { fireStaff, hireStaff } from './systems/staff';
 
 // productId is a plain string: commands come from the UI and are validated here.
@@ -22,7 +24,9 @@ export type Command =
   /** Pays the renovation to open the next stage (PLAN section 6). */
   | { type: 'BUY_UPGRADE' }
   /** Moves the shelf of `productId` onto `tile`. */
-  | { type: 'PLACE_FURNITURE'; productId: string; tile: number };
+  | { type: 'PLACE_FURNITURE'; productId: string; tile: number }
+  /** Price of a grooming service (PLAN section 6). */
+  | { type: 'SET_SERVICE_PRICE'; serviceId: string; price: number };
 
 export type RejectionReason =
   | 'GAME_OVER'
@@ -40,13 +44,16 @@ export type RejectionReason =
   | 'INVALID_NAME'
   | 'NAME_TAKEN'
   | 'NO_FREE_REGISTER'
+  | 'NO_FREE_TABLE'
   | 'PRODUCT_LOCKED'
   | 'MAX_STAGE'
   | 'REQUIREMENTS_NOT_MET'
   | 'SHOP_OPEN'
   | 'LAYOUT_LOCKED'
   | 'INVALID_TILE'
-  | 'PATH_BLOCKED';
+  | 'PATH_BLOCKED'
+  | 'UNKNOWN_SERVICE'
+  | 'SERVICE_LOCKED';
 
 function buyStock(
   state: GameState,
@@ -70,8 +77,24 @@ function buyStock(
   return null;
 }
 
-export function maxPriceOf(product: ProductDefinition): number {
-  return product.referencePrice * config.maxPriceMultiplier;
+export function maxPriceOf(item: { referencePrice: number }): number {
+  return item.referencePrice * config.maxPriceMultiplier;
+}
+
+const isValidPrice = (price: number, item: { referencePrice: number }) =>
+  Number.isSafeInteger(price) && price >= 1 && price <= maxPriceOf(item);
+
+function setServicePrice(
+  state: GameState,
+  serviceId: string,
+  price: number,
+): RejectionReason | null {
+  const index = services.findIndex((service) => service.id === serviceId);
+  if (index < 0) return 'UNKNOWN_SERVICE';
+  if (!isStageOpen(state, 'grooming')) return 'SERVICE_LOCKED';
+  if (!isValidPrice(price, itemAt(services, index))) return 'INVALID_PRICE';
+  state.servicePrices[index] = price;
+  return null;
 }
 
 function setPrice(
@@ -79,9 +102,7 @@ function setPrice(
   stock: ProductStock,
   price: number,
 ): RejectionReason | null {
-  if (!Number.isSafeInteger(price) || price < 1 || price > maxPriceOf(product)) {
-    return 'INVALID_PRICE';
-  }
+  if (!isValidPrice(price, product)) return 'INVALID_PRICE';
   stock.price = price;
   return null;
 }
@@ -94,7 +115,10 @@ function setCustomerMode(
   events: SimEvent[],
 ): RejectionReason | null {
   if (!CUSTOMER_MODES.includes(mode)) return 'INVALID_MODE';
-  if (mode === 'aggregate' && state.customerMode === 'agents') settleAllAgents(state, events);
+  if (mode === 'aggregate' && state.customerMode === 'agents') {
+    settleAllAgents(state, events);
+    settleWaitingGrooming(state, events);
+  }
   state.customerMode = mode;
   return null;
 }
@@ -122,6 +146,8 @@ export function applyCommand(
       return buyUpgrade(state, events);
     case 'PLACE_FURNITURE':
       return placeFurniture(state, command.productId, command.tile);
+    case 'SET_SERVICE_PRICE':
+      return setServicePrice(state, command.serviceId, command.price);
   }
   const index = products.findIndex((product) => product.id === command.productId);
   if (index < 0) return 'UNKNOWN_PRODUCT';

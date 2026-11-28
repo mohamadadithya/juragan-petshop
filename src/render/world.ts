@@ -6,7 +6,7 @@ import {
   Text,
   type FederatedPointerEvent,
 } from 'pixi.js';
-import type { ProductId, RenderAgent } from '../sim';
+import type { PetKind, ProductId, RenderAgent } from '../sim';
 import { decodeRenderFrame, type WorldView } from '../worker/protocol';
 import {
   clampAxis,
@@ -20,7 +20,14 @@ import {
 } from './iso';
 import { floatingTextStart } from './floating';
 import { createPlayback } from './playback';
-import { createScenery, drawGround, GOODS_SLOTS, setStockLabel, type Scenery } from './scenery';
+import {
+  createScenery,
+  drawGround,
+  GOODS_SLOTS,
+  GROOMING_TABLE_HEIGHT,
+  setStockLabel,
+  type Scenery,
+} from './scenery';
 import { createAgentTextures, type AgentTextures, type BodyView } from './textures';
 
 // The world on a canvas in isometric view (PLAN section 7): a cached ground layer, and one
@@ -70,6 +77,8 @@ interface AgentSprite {
   body: Sprite;
   emote: Sprite;
 }
+
+const isPet = (kind: RenderAgent['kind']): kind is PetKind => kind === 'cat' || kind === 'dog';
 
 export type HoverListener = (agentId: number | null, clientX: number, clientY: number) => void;
 
@@ -277,17 +286,25 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
     }
   }
 
-  function outfitOf(agent: RenderAgent) {
-    if (agent.kind === 'owner') return textures.owner[agent.gender];
-    if (agent.kind === 'customer') {
+  function outfitOf(agent: RenderAgent, kind: Exclude<RenderAgent['kind'], PetKind>) {
+    if (kind === 'owner') return textures.owner[agent.gender];
+    if (kind === 'customer') {
       const outfits = textures.customers[agent.gender];
       return outfits[agent.id % outfits.length] ?? textures.owner[agent.gender];
     }
-    return textures.staff[agent.kind][agent.gender];
+    return textures.staff[kind][agent.gender];
+  }
+
+  /** A pet being groomed lies on its table, so it is drawn on the table top. */
+  function petLift(agent: RenderAgent): number {
+    if (!isPet(agent.kind)) return 0;
+    const tile = Math.round(agent.y) * (world?.width ?? 0) + Math.round(agent.x);
+    return world?.tiles[tile] === 'TABLE' ? GROOMING_TABLE_HEIGHT : 0;
   }
 
   function bodyTexture(agent: RenderAgent) {
-    const outfit = outfitOf(agent);
+    if (isPet(agent.kind)) return textures.pets[agent.kind];
+    const outfit = outfitOf(agent, agent.kind);
     const { view } = FACING_VIEW[agent.facing];
     return view === 'back' ? outfit.back : outfit.front[agent.emote];
   }
@@ -349,7 +366,7 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
       const { mirrored } = FACING_VIEW[agent.facing];
 
       body.texture = bodyTexture(agent);
-      body.position.set(x, y - bob);
+      body.position.set(x, y - bob - petLift(agent));
       body.scale.set(mirrored ? -1 : 1, breathe);
       // People are sorted with walls and shelves by their position on the grid.
       body.zIndex = depthOf(gridX + 0.5, gridY + 0.5) + 0.01;
@@ -387,6 +404,9 @@ export async function createWorldRenderer(host: HTMLElement): Promise<WorldRende
         sprite.body.y - BODY_CENTRE_OFFSET - local.y,
       );
       const depth = sprite.body.zIndex;
+      // Pets have no tooltip; their owner, right beside them, should get the hover.
+      const kind = shown.agents.get(id)?.kind;
+      if (kind && isPet(kind)) continue;
       if (distance > HOVER_RADIUS || (front && depth <= front.depth)) continue;
       if (hiddenByObject(local, depth)) continue;
       front = { id, depth };

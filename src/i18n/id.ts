@@ -4,6 +4,7 @@ import type {
   ProductId,
   RejectionReason,
   RenderAgent,
+  ServiceId,
   StageId,
   StaffRole,
   StaffState,
@@ -94,7 +95,7 @@ export const id = {
     'collar-leash': 'Kalung & tali',
   } satisfies Record<ProductId, string>,
 
-  stages: { kiosk: 'Kios', shop: 'Toko' } satisfies Record<StageId, string>,
+  stages: { kiosk: 'Kios', shop: 'Toko', grooming: 'Grooming' } satisfies Record<StageId, string>,
 
   business: {
     title: 'Usaha',
@@ -103,6 +104,8 @@ export const id = {
     opens: {
       kiosk: '',
       shop: 'Area toko lebih luas, 4 produk baru dengan raknya, dan rak bisa diatur ulang.',
+      grooming:
+        'Ruang grooming dengan 2 meja: layanan mandi dan potong bulu, dan bisa merekrut groomer.',
     } satisfies Record<StageId, string>,
     revenue: 'Omzet kumulatif',
     reputation: 'Reputasi',
@@ -124,8 +127,18 @@ export const id = {
       title: 'Toko dibuka!',
       body: 'Ada 4 produk baru dengan raknya. Pesan stoknya, dan atur letak rak dari panel Usaha saat toko tutup.',
     },
+    grooming: {
+      title: 'Ruang grooming dibuka!',
+      body: 'Pelanggan mulai membawa kucing dan anjingnya. Rekrut groomer dulu: tanpa groomer, mereka pulang kesal.',
+    },
   } satisfies Record<StageId, { title: string; body: string }>,
   continue: 'Lanjut',
+
+  services: {
+    title: 'Layanan grooming',
+    names: { bath: 'Mandi', haircut: 'Potong bulu' } satisfies Record<ServiceId, string>,
+    minutes: (minutes: number) => `${minutes} menit`,
+  },
 
   stock: {
     title: 'Stok & harga',
@@ -146,10 +159,15 @@ export const id = {
     title: 'Karyawan',
     count: (count: number, max: number) => `${count}/${max} orang`,
     empty: 'Belum ada karyawan. Pemilik melayani kasir dan mengisi rak setiap pagi.',
-    roles: { cashier: 'Kasir', stocker: 'Petugas stok' } satisfies Record<StaffRole, string>,
+    roles: {
+      cashier: 'Kasir',
+      stocker: 'Petugas stok',
+      groomer: 'Groomer',
+    } satisfies Record<StaffRole, string>,
     roleHints: {
       cashier: 'Membuka kasir kedua saat ada antrean.',
       stocker: 'Mengisi rak dari gudang saat rak tinggal sedikit.',
+      groomer: 'Memandikan dan merapikan bulu hewan di meja grooming.',
     } satisfies Record<StaffRole, string>,
     wage: (amount: string) => `${amount}/hari`,
     speed: (tilesPerMinute: number) =>
@@ -158,6 +176,7 @@ export const id = {
     states: staffStates,
     restocking: (product: string) => `Mengisi rak ${product}`,
     serving: (register: number) => `Menjaga kasir ${register + 1}`,
+    grooming: (table: number) => `Menggrooming di meja ${table + 1}`,
     rename: 'Ganti nama',
     renameLabel: (name: string) => `Nama baru untuk ${name}`,
     saveName: 'Simpan',
@@ -177,6 +196,8 @@ export const id = {
     arrived: 'Pembeli datang',
     bought: 'Membeli',
     leftAngry: 'Pergi kesal',
+    groomed: 'Hewan digrooming',
+    groomingLeftAngry: 'Pelanggan grooming kesal',
     hint: 'Pesanan tiba pagi berikutnya. Pesan sebelum rak kosong.',
   },
 
@@ -198,6 +219,8 @@ export const id = {
     netProfit: 'Laba bersih',
     customers: (arrived: number, bought: number, leftAngry: number) =>
       `${arrived} pembeli datang, ${bought} membeli, ${leftAngry} pergi kesal`,
+    grooming: (arrived: number, groomed: number, leftAngry: number) =>
+      `Grooming: ${arrived} pelanggan datang, ${groomed} hewan selesai, ${leftAngry} pulang kesal`,
     stockedOut: 'Sempat habis',
     nothingStockedOut: 'Tidak ada',
     reputation: 'Reputasi',
@@ -238,6 +261,7 @@ export const id = {
     INVALID_NAME: 'Nama harus 2–24 karakter',
     NAME_TAKEN: 'Nama itu sudah dipakai',
     NO_FREE_REGISTER: 'Semua meja kasir sudah ada kasirnya',
+    NO_FREE_TABLE: 'Semua meja grooming sudah ada groomernya',
     PRODUCT_LOCKED: 'Produk ini terbuka di tahap berikutnya',
     MAX_STAGE: 'Semua tahap sudah terbuka',
     REQUIREMENTS_NOT_MET: 'Syarat renovasi belum terpenuhi',
@@ -245,6 +269,8 @@ export const id = {
     LAYOUT_LOCKED: 'Rak bisa diatur mulai tahap Toko',
     INVALID_TILE: 'Rak hanya bisa ditaruh di petak lantai kosong',
     PATH_BLOCKED: 'Rak di situ menghalangi jalan pembeli atau karyawan',
+    UNKNOWN_SERVICE: 'Layanan tidak dikenal',
+    SERVICE_LOCKED: 'Layanan grooming belum dibuka',
   } satisfies Record<RejectionReason, string>,
 
   world: {

@@ -27,18 +27,32 @@ export function buyChance(price: number, referencePrice: number, sensitivity: nu
   return clamp(1 - sensitivity * (price / referencePrice - 1), config.customers.minBuyChance, 1);
 }
 
-/** Expected customers per hour right now. */
-function arrivalRate(state: GameState): number {
+/** How busy the shop is right now, from the hour, the weekday and the reputation (PLAN
+ *  section 6); multiplied by a base rate per hour it gives expected arrivals per hour. */
+export function demandFactor(state: GameState): number {
   const { customers } = config;
   const hourIndex = hourOf(state.tick) - config.openHour;
   const dayFactor = isWeekend(dayOf(state.tick)) ? customers.weekendFactor : 1;
   const reputationFactor = 0.5 + state.reputation / 100;
-  return (
-    customers.baseRatePerHour *
-    itemAt(customers.hourCurve, hourIndex) *
-    dayFactor *
-    reputationFactor
-  );
+  return itemAt(customers.hourCurve, hourIndex) * dayFactor * reputationFactor;
+}
+
+/** Expected customers per hour right now. */
+const arrivalRate = (state: GameState) => config.customers.baseRatePerHour * demandFactor(state);
+
+/** Books a sale: ledger, the day's revenue, the stage revenue and the SALE event. */
+export function bookSale(
+  state: GameState,
+  customerId: number,
+  revenue: number,
+  costOfGoods: number,
+  events: SimEvent[],
+): void {
+  record(state, { tick: state.tick, kind: 'SALE', amount: revenue });
+  state.today.revenue += revenue;
+  state.cumulativeRevenue += revenue;
+  state.today.costOfGoodsSold += costOfGoods;
+  events.push({ type: 'SALE', amount: revenue, customerId });
 }
 
 /** Distinct product indexes on sale, drawn by demand weight. */
@@ -111,13 +125,9 @@ export function checkout(
     // shortcut: cost of goods uses today's supplier price; track purchase cost once supplier prices change (Phase 5 events).
     costOfGoods += itemAt(products, index).costPrice;
   }
-  record(state, { tick: state.tick, kind: 'SALE', amount: revenue });
-  state.today.revenue += revenue;
-  state.cumulativeRevenue += revenue;
-  state.today.costOfGoodsSold += costOfGoods;
+  bookSale(state, customerId, revenue, costOfGoods, events);
   state.today.customersBought += 1;
   addSatisfaction(state, satisfaction);
-  events.push({ type: 'SALE', amount: revenue, customerId });
   // Only after checkout: an angry customer puts items back, so the shelf may not stay empty.
   for (const index of basket) {
     if (itemAt(state.inventory, index).shelf === 0) markStockOut(state, index, events);
@@ -132,6 +142,11 @@ export function leaveAngry(
 ): void {
   for (const index of basket) itemAt(state.inventory, index).shelf += 1;
   state.today.customersLeftAngry += 1;
+  scoreLeftAngry(state, customerId, events);
+}
+
+/** An angry exit scores 0 and is announced by name; callers count it in their own stat. */
+export function scoreLeftAngry(state: GameState, customerId: number, events: SimEvent[]): void {
   addSatisfaction(state, 0);
   events.push({
     type: 'CUSTOMER_LEFT_ANGRY',

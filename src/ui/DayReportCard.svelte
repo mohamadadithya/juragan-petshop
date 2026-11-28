@@ -54,6 +54,11 @@
       report.customersLeftAngry,
     )}
   </p>
+  {#if report.groomingArrived > 0}
+    <p class="muted">
+      {id.report.grooming(report.groomingArrived, report.groomed, report.groomingLeftAngry)}
+    </p>
+  {/if}
   <p class="muted">{id.report.nightHint}</p>
 
   <button class="primary" onclick={game.openShop}>

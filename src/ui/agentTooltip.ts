@@ -7,6 +7,7 @@ export function agentTooltip(info: AgentInfo): { title: string; lines: string[] 
   switch (info.kind) {
     case 'cashier':
     case 'stocker':
+    case 'groomer':
       return {
         title: `${info.name} (${id.staff.roles[info.kind]})`,
         lines: [staffActivity(info.state, info.task)],

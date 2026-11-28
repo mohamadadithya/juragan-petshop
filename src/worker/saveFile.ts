@@ -1,5 +1,7 @@
 import { createUiSnapshot, drawCandidates, type GameState } from '../sim';
 import { products } from '../sim/content/products';
+import { services } from '../sim/content/services';
+import { createRng, RNG_STREAMS } from '../sim/core/rng';
 import { STARTING_MAP } from '../sim/content/maps';
 import { parseLayout } from '../sim/world/layout';
 import { SCHEMA_VERSION, type SaveFile, type SaveListing } from './protocol';
@@ -91,6 +93,8 @@ const MIGRATIONS: Record<number, (save: VersionedSave) => VersionedSave> = {
       layout,
       customers: [],
       today: { ...today, wages: [] },
+      // The next migration adds stages; the hiring list already depends on the stage.
+      stage: 0,
     };
     // The hiring list comes from the save's own `people` stream, as in a new game.
     drawCandidates(migrated as unknown as GameState);
@@ -152,6 +156,34 @@ const MIGRATIONS: Record<number, (save: VersionedSave) => VersionedSave> = {
         ...save.state,
         people: list(save.state.people).map(withGender),
         candidates: list(save.state.candidates).map(withGender),
+      },
+    };
+  },
+  // Grooming (Phase 5): its own RNG stream, service prices at their reference, no grooming
+  // customers yet, the grooming stats in today's numbers, and a layout without grooming tables
+  // (grooming was never open).
+  6: (save) => {
+    const objectOr = (value: unknown) => (typeof value === 'object' && value !== null ? value : {});
+    const seed = typeof save.state.seed === 'number' ? save.state.seed : 0;
+    return {
+      ...save,
+      schemaVersion: 7,
+      state: {
+        ...save.state,
+        rng: {
+          ...objectOr(save.state.rng),
+          grooming: createRng(seed, RNG_STREAMS.indexOf('grooming')),
+        },
+        layout: { ...objectOr(save.state.layout), groomingTables: [], groomingWaitSpots: [] },
+        servicePrices: services.map((service) => service.referencePrice),
+        groomingCustomers: [],
+        tableFreeAtTick: [],
+        today: {
+          ...objectOr(save.state.today),
+          groomingArrived: 0,
+          groomed: 0,
+          groomingLeftAngry: 0,
+        },
       },
     };
   },

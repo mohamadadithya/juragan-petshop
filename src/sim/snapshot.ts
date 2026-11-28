@@ -5,12 +5,14 @@ import { itemAt } from './core/array';
 import { dayOf, dayOfWeek, hourOf, isClosed, TICKS_PER_HOUR } from './core/time';
 import type { Candidate, Employee, GameState, StaffRole, StaffState } from './core/types';
 import { maxOrderPacks, packCost, pendingQuantity } from './systems/inventory';
+import { services, type ServiceId } from './content/services';
 import { stages, type StageDefinition, type StageId } from './content/stages';
 import { employeesOf, PERSON_NAME_LENGTH } from './systems/people';
 import { hireRejection } from './systems/staff';
 import {
   canEditLayout,
   isProductUnlocked,
+  isStageOpen,
   nextStage,
   requirementsMet,
 } from './systems/progression';
@@ -32,7 +34,9 @@ export interface ProductSnapshot {
 }
 
 export type StaffTask =
-  { kind: 'RESTOCK'; productId: ProductId } | { kind: 'SERVE_CHECKOUT'; register: number };
+  | { kind: 'RESTOCK'; productId: ProductId }
+  | { kind: 'SERVE_CHECKOUT'; register: number }
+  | { kind: 'GROOM'; table: number };
 
 export interface CandidateSnapshot extends Candidate {
   /** Why hiring this candidate would be rejected now, or null when it would not. */
@@ -100,13 +104,26 @@ export interface UiSnapshot {
     customersArrived: number;
     customersBought: number;
     customersLeftAngry: number;
+    groomed: number;
+    groomingLeftAngry: number;
   };
+  /** Grooming services once grooming is open, otherwise empty. */
+  services: ServiceSnapshot[];
+}
+
+export interface ServiceSnapshot {
+  serviceId: ServiceId;
+  price: number;
+  referencePrice: number;
+  maxPrice: number;
+  minutes: number;
 }
 
 function taskOf(state: GameState, employee: Employee): StaffTask | null {
   const job = state.jobs.find((item) => item.id === employee.jobId);
   if (!job) return null;
   if (job.kind === 'SERVE_CHECKOUT') return { kind: job.kind, register: job.target };
+  if (job.kind === 'GROOM') return { kind: job.kind, table: job.target };
   return { kind: job.kind, productId: itemAt(state.inventory, job.target).productId };
 }
 
@@ -198,6 +215,17 @@ export function createUiSnapshot(state: GameState): UiSnapshot {
       customersArrived: today.customersArrived,
       customersBought: today.customersBought,
       customersLeftAngry: today.customersLeftAngry,
+      groomed: today.groomed,
+      groomingLeftAngry: today.groomingLeftAngry,
     },
+    services: isStageOpen(state, 'grooming')
+      ? services.map((service, index) => ({
+          serviceId: service.id,
+          price: itemAt(state.servicePrices, index),
+          referencePrice: service.referencePrice,
+          maxPrice: maxPriceOf(service),
+          minutes: service.minutes,
+        }))
+      : [],
   };
 }

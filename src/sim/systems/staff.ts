@@ -1,5 +1,6 @@
 import type { RejectionReason } from '../commands';
 import { config } from '../config';
+import { services } from '../content/services';
 import { itemAt } from '../core/array';
 import { dayOf, isClosed } from '../core/time';
 import type { Candidate, Employee, GameState, Job, JobKind, StaffRole } from '../core/types';
@@ -11,7 +12,17 @@ import { currentTile, standingAt, walk, walkTo } from './walking';
 // Staff and the job system (PLAN section 7): the sim creates jobs, gives each to the nearest
 // idle employee with the right role, and employees walk, work and rest as small state machines.
 
-const ROLE_FOR_JOB: Record<JobKind, StaffRole> = { RESTOCK: 'stocker', SERVE_CHECKOUT: 'cashier' };
+const ROLE_FOR_JOB: Record<JobKind, StaffRole> = {
+  RESTOCK: 'stocker',
+  SERVE_CHECKOUT: 'cashier',
+  GROOM: 'groomer',
+};
+
+/** The grooming customer whose pet waits on this table to be groomed, if any. */
+const petWaitingAt = (state: GameState, table: number) =>
+  state.groomingCustomers.find(
+    (customer) => customer.table === table && customer.petOnTable && !customer.groomed,
+  );
 /** The owner always serves at the first register. */
 const OWNER_REGISTER = 0;
 
@@ -57,7 +68,9 @@ function needsRestock(state: GameState, productIndex: number): boolean {
 }
 
 function isStillNeeded(state: GameState, job: Job): boolean {
-  return job.kind === 'RESTOCK' ? needsRestock(state, job.target) : hasLine(state);
+  if (job.kind === 'RESTOCK') return needsRestock(state, job.target);
+  if (job.kind === 'GROOM') return petWaitingAt(state, job.target) !== undefined;
+  return hasLine(state);
 }
 
 function addJob(state: GameState, kind: JobKind, target: number): void {
@@ -79,6 +92,9 @@ function createJobs(state: GameState): void {
       addJob(state, 'RESTOCK', productIndex);
     }
   });
+  state.layout.groomingTables.forEach((_, table) => {
+    if (petWaitingAt(state, table) && !hasJob(state, 'GROOM', table)) addJob(state, 'GROOM', table);
+  });
   if (!hasLine(state)) return;
   state.layout.registers.forEach((_, register) => {
     if (register === OWNER_REGISTER || hasJob(state, 'SERVE_CHECKOUT', register)) return;
@@ -89,6 +105,7 @@ function createJobs(state: GameState): void {
 /** Where an employee walks to start the job. */
 function jobStart(state: GameState, job: Job): number {
   if (job.kind === 'RESTOCK') return state.layout.warehouse;
+  if (job.kind === 'GROOM') return itemAt(state.layout.groomingTables, job.target).access;
   return itemAt(state.layout.registers, job.target).cashier;
 }
 
@@ -141,6 +158,7 @@ function dropJob(state: GameState, employee: Employee): void {
   if (job) {
     job.assignee = null;
     if (job.kind === 'RESTOCK') itemAt(state.inventory, job.target).warehouse += employee.carrying;
+    if (job.kind === 'GROOM') stopGrooming(state, job.target);
   }
   employee.carrying = 0;
   employee.jobId = null;
@@ -166,6 +184,34 @@ function arrive(state: GameState, employee: Employee): void {
   if (job.kind === 'RESTOCK') {
     employee.timer = employee.carrying === 0 ? config.staff.pickMinutes : config.staff.stockMinutes;
   }
+  if (job.kind === 'GROOM') startGrooming(state, employee, job.target);
+}
+
+/** The groomer starts: the owner now waits it out instead of leaving angry. */
+function startGrooming(state: GameState, employee: Employee, table: number): void {
+  const customer = petWaitingAt(state, table);
+  if (!customer) {
+    finishJob(state, employee);
+    return;
+  }
+  customer.groomingStarted = true;
+  employee.timer = itemAt(services, customer.service).minutes;
+}
+
+/** The groomer left the table unfinished: the owner waits for the next one, with fresh patience. */
+function stopGrooming(state: GameState, table: number): void {
+  const customer = petWaitingAt(state, table);
+  if (!customer?.groomingStarted) return;
+  customer.groomingStarted = false;
+  customer.waitingSinceTick = state.tick;
+}
+
+function groom(state: GameState, employee: Employee, table: number): void {
+  employee.timer -= 1;
+  if (employee.timer > 0) return;
+  const customer = petWaitingAt(state, table);
+  if (customer) customer.groomed = true;
+  finishJob(state, employee);
 }
 
 function serveCheckout(state: GameState, employee: Employee, register: number): void {
@@ -210,6 +256,7 @@ function work(state: GameState, employee: Employee): void {
     return;
   }
   if (job.kind === 'SERVE_CHECKOUT') serveCheckout(state, employee, job.target);
+  else if (job.kind === 'GROOM') groom(state, employee, job.target);
   else restock(state, employee, job.target);
 }
 
@@ -217,10 +264,12 @@ function work(state: GameState, employee: Employee): void {
  *  (the desks after the owner's, in hiring order). */
 function postOf(state: GameState, employee: Employee): number {
   if (employee.role === 'stocker') return state.layout.warehouse;
-  const desks = state.layout.registers.slice(OWNER_REGISTER + 1);
-  const cashiers = employeesOf(state).filter((item) => item.role === 'cashier');
-  const desk = desks[cashiers.indexOf(employee) % Math.max(1, desks.length)];
-  return desk?.cashier ?? currentTile(employee);
+  const posts =
+    employee.role === 'groomer'
+      ? state.layout.groomingTables.map((table) => table.access)
+      : state.layout.registers.slice(OWNER_REGISTER + 1).map((register) => register.cashier);
+  const colleagues = employeesOf(state).filter((item) => item.role === employee.role);
+  return posts[colleagues.indexOf(employee) % Math.max(1, posts.length)] ?? currentTile(employee);
 }
 
 function returnToPost(state: GameState, employee: Employee): void {
@@ -275,6 +324,12 @@ export function resetStaffForNight(state: GameState): void {
   state.jobs = [];
 }
 
+/** One groomer per grooming table: an extra one would never get work. */
+function freeGroomingTables(state: GameState): number {
+  const groomers = employeesOf(state).filter((employee) => employee.role === 'groomer').length;
+  return Math.max(0, state.layout.groomingTables.length - groomers);
+}
+
 /** Register desks a hired cashier can take: one per register, minus the owner's. */
 export function freeCashierDesks(state: GameState): number {
   const cashiers = employeesOf(state).filter((employee) => employee.role === 'cashier').length;
@@ -285,6 +340,7 @@ export function freeCashierDesks(state: GameState): number {
 export function hireRejection(state: GameState, candidate: Candidate): RejectionReason | null {
   if (employeesOf(state).length >= config.staff.maxStaff) return 'STAFF_FULL';
   if (candidate.role === 'cashier' && freeCashierDesks(state) === 0) return 'NO_FREE_REGISTER';
+  if (candidate.role === 'groomer' && freeGroomingTables(state) === 0) return 'NO_FREE_TABLE';
   return null;
 }
 

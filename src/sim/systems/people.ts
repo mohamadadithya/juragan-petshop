@@ -3,13 +3,20 @@ import { config } from '../config';
 import { staffName } from '../content/names';
 import { record } from '../core/ledger';
 import { floatInRange } from '../core/rng';
+import type { StageId } from '../content/stages';
 import type { Candidate, Employee, GameState, Person, StaffRole } from '../core/types';
+import { isStageOpen } from './progression';
 
 // The people in the company (PLAN section 6): names, the hiring list, renaming and wages.
 
 /** PLAN section 6: every person's name is 2-24 characters after trimming. */
 export const PERSON_NAME_LENGTH = { min: 2, max: 24 } as const;
-export const STAFF_ROLES: readonly StaffRole[] = ['cashier', 'stocker'];
+/** The stage from which each role is on the hiring list. */
+const ROLE_STAGE: Record<StaffRole, StageId> = {
+  cashier: 'kiosk',
+  stocker: 'kiosk',
+  groomer: 'grooming',
+};
 /** Walking speeds on the hiring list are rounded to this step, so they read well. */
 const SPEED_STEP = 0.05;
 
@@ -44,13 +51,26 @@ function drawCandidate(state: GameState, role: StaffRole): Candidate {
   return { id, name, gender, role, dailyWage: wageFor(role, walkTilesPerTick), walkTilesPerTick };
 }
 
-/** PLAN section 6: a fresh hiring list every night, named from the `people` stream. */
+/** Adds one role's share of candidates to the hiring list. */
+function addCandidates(state: GameState, role: StaffRole): void {
+  for (let i = 0; i < config.staff.candidatesPerRole; i++) {
+    state.candidates.push(drawCandidate(state, role));
+  }
+}
+
+/** A stage that opens a staff role puts its candidates on the hiring list at once. */
+export function addCandidatesOpenedBy(state: GameState, stage: StageId): void {
+  for (const role of Object.keys(ROLE_STAGE) as StaffRole[]) {
+    if (ROLE_STAGE[role] === stage) addCandidates(state, role);
+  }
+}
+
+/** PLAN section 6: a fresh hiring list every night for the roles open at this stage, named from
+ *  the `people` stream. */
 export function drawCandidates(state: GameState): void {
   state.candidates = [];
-  for (const role of STAFF_ROLES) {
-    for (let i = 0; i < config.staff.candidatesPerRole; i++) {
-      state.candidates.push(drawCandidate(state, role));
-    }
+  for (const role of Object.keys(ROLE_STAGE) as StaffRole[]) {
+    if (isStageOpen(state, ROLE_STAGE[role])) addCandidates(state, role);
   }
 }
 

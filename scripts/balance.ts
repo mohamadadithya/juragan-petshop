@@ -44,6 +44,7 @@ const greedyBankruptDay = medianOf(runs.greedy, bankruptDay);
 const fairAngryPercent = medianOf(runAllSeeds(bots.fair, 'agents'), angryPercent);
 const fairMoney = medianOf(runs.fair, finalMoney);
 const fairShopDay = medianOf(runs.fair, (run) => run.stageDays.shop ?? NEVER);
+const fairGroomingDay = medianOf(runs.fair, (run) => run.stageDays.grooming ?? NEVER);
 const cheapMoney = medianOf(runs.cheap, finalMoney);
 
 const checks = [
@@ -88,6 +89,13 @@ const checks = [
     target: '8-14',
     value: fairShopDay,
     pass: fairShopDay >= 8 && fairShopDay <= 14,
+  },
+  {
+    kpi: 'Grooming opened on day',
+    bot: 'fair',
+    target: '20-35',
+    value: fairGroomingDay,
+    pass: fairGroomingDay >= 20 && fairGroomingDay <= 35,
   },
   {
     kpi: `Money on day ${DAYS}: cheap < fair`,

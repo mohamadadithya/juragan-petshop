@@ -3,7 +3,8 @@ import type { ProductId } from './products';
 export interface MapDefinition {
   /** One string per row. Legend: x void, # wall, . floor, D door, S shelf, C counter,
    *  K cashier spot behind a counter, Q queue slot, G warehouse, R break spot,
-   *  , staff floor (the back room: walkable, but no shelves go there). */
+   *  , staff floor (the back room: walkable, but no shelves go there), T grooming table,
+   *  b bench where grooming customers wait. */
   rows: string[];
   /** Product on each S tile, in reading order (left to right, top to bottom). */
   shelfProducts: ProductId[];
@@ -66,4 +67,20 @@ export const SHOP_MAP: MapDefinition = {
     'pet-vitamins',
     'collar-leash',
   ],
+};
+
+/** Tiles a renovation writes over the current layout, so shelves the player moved stay put. */
+export interface MapPatch {
+  /** Top-left tile of `rows` on the map. */
+  x: number;
+  y: number;
+  rows: string[];
+}
+
+// The grooming stage (PLAN section 6): a room right of the shop floor, entered from (10,12), with
+// two grooming tables and a bench where customers wait while their pet is groomed.
+export const GROOMING_ROOM: MapPatch = {
+  x: 10,
+  y: 11,
+  rows: ['#########', ',,T,,T,,#', '#,,,,,bb#', '#########'],
 };

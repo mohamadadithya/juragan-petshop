@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
-import { createGame } from '@/sim';
+import { expect, test, type Page } from '@playwright/test';
+import { applyCommands, createGame, type GameState } from '@/sim';
 import { stages } from '@/sim/content/stages';
 import { encodeSave } from '@/worker/saveFile';
 
@@ -212,11 +212,8 @@ test('hires, renames and fires an employee', async ({ page }) => {
 });
 
 // PLAN Phase 5: a save that meets the shop requirements; renovate it from the business panel.
-test('renovates the kiosk into a shop and lists the new products', async ({ page }) => {
-  const state = createGame({ seed: 5, ownerName: 'Budi', shopName: 'Toko Maju' });
-  state.cumulativeRevenue = stages[1].requires.cumulativeRevenue;
-  state.reputation = stages[1].requires.reputation + 10;
-  state.money = stages[1].renovationCost * 2;
+/** Puts `state` into save slot 1 and loads it from the main menu. */
+async function loadSave(page: Page, state: GameState): Promise<void> {
   const { file, listing } = encodeSave(state, 1);
   await page.goto('./');
   await page.evaluate(
@@ -237,9 +234,17 @@ test('renovates the kiosk into a shop and lists the new products', async ({ page
   await page.reload();
   await page
     .getByRole('listitem')
-    .filter({ hasText: 'Toko Maju' })
+    .filter({ hasText: listing.shopName })
     .getByRole('button', { name: 'Muat' })
     .click();
+}
+
+test('renovates the kiosk into a shop and lists the new products', async ({ page }) => {
+  const state = createGame({ seed: 5, ownerName: 'Budi', shopName: 'Toko Maju' });
+  state.cumulativeRevenue = stages[1].requires.cumulativeRevenue;
+  state.reputation = stages[1].requires.reputation + 10;
+  state.money = stages[1].renovationCost * 2;
+  await loadSave(page, state);
 
   await page.getByRole('button', { name: 'Usaha' }).click();
   const panel = page.getByTestId('business-panel');
@@ -255,4 +260,36 @@ test('renovates the kiosk into a shop and lists the new products', async ({ page
 
   await page.getByRole('button', { name: 'Stok' }).click();
   await expect(page.getByTestId('stock-wet-cat-food')).toBeVisible();
+});
+
+test('renovates the shop into grooming, lists the services and offers groomers', async ({
+  page,
+}) => {
+  const state = createGame({ seed: 5, ownerName: 'Budi', shopName: 'Toko Maju' });
+  state.cumulativeRevenue = stages[1].requires.cumulativeRevenue;
+  state.reputation = stages[1].requires.reputation + 10;
+  state.money = stages[1].renovationCost;
+  applyCommands(state, [{ type: 'BUY_UPGRADE' }]);
+  state.cumulativeRevenue = stages[2].requires.cumulativeRevenue;
+  state.money = stages[2].renovationCost * 2;
+  await loadSave(page, state);
+
+  await page.getByRole('button', { name: 'Usaha' }).click();
+  const panel = page.getByTestId('business-panel');
+  await panel.getByRole('button', { name: /^Renovasi/ }).click();
+  await expect(page.getByTestId('milestone')).toContainText('Ruang grooming dibuka!');
+  await page.getByTestId('milestone').getByRole('button', { name: 'Lanjut' }).click();
+  await expect(panel).toContainText('Tahap: Grooming');
+
+  await page.getByRole('button', { name: 'Stok' }).click();
+  const bath = page.getByTestId('service-bath');
+  await bath.getByRole('spinbutton').fill('70000');
+  await bath.getByRole('button', { name: 'Ubah' }).click();
+  await expect(bath.getByRole('button', { name: 'Ubah' })).toBeDisabled();
+
+  await page.getByRole('button', { name: 'Karyawan' }).click();
+  const groomers = page.getByTestId('staff-panel').getByRole('listitem').filter({
+    hasText: 'Groomer',
+  });
+  await expect(groomers).toHaveCount(3);
 });
